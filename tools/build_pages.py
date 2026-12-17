@@ -19,6 +19,9 @@ def main():
     files = set(modules) | {Path(name) for name in (
         'visualizer/style.css', 'visualizer/icon.svg',
         'visualizer/README.md', 'data/README.md', 'visualizer/data/sample-orbits.json',
+        'visualizer/data/replay-catalogs.json', 'visualizer/data/replays/active.json',
+        'visualizer/data/replays/visual.json', 'visualizer/data/replays/stations.json',
+        'visualizer/data/replays/weather.json', 'visualizer/data/replays/gnss.json',
         'visualizer/data/land.geojson', 'visualizer/vendor/three.module.min.js',
         'visualizer/vendor/three.core.min.js', 'visualizer/vendor/THREE-LICENSE.txt',
         'phone_controller/orbits.mjs', 'phone_controller/vendor/satellite.min.js',

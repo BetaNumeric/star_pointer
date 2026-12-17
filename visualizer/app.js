@@ -245,7 +245,9 @@ async function pollMounts() {
 
 function frameRequest(time) {
   return json('/api/frames', {time: iso(time), sync: state.sync,
-    stations: [{lat: state.field.lat, lon: state.field.lon}], window: state.speed > 1 ? 600 : 120,
+    stations: [{lat: state.field.lat, lon: state.field.lon}],
+    window: state.speed > 1 && !(demoMode && state.layers.allSatellites) ? 600 : 120,
+    ...(demoMode ? {group: metadata.group} : {}),
     all_satellites: state.layers.allSatellites});
 }
 
@@ -503,7 +505,8 @@ function updateMetadata(data) {
   metadata = data;
   if (!state.sync) independentMetadata = data;
   $('source-short').textContent = `${data.count.toLocaleString()} satellites`;
-  $('data-info').textContent = `${data.source}\nEpoch: ${data.newest_epoch?.slice(0, 16).replace('T', ' ') || '—'} UTC`;
+  $('data-info').textContent = `${data.source}\nEpoch: ${data.newest_epoch?.slice(0, 16).replace('T', ' ') || '—'} UTC` +
+    (demoMode ? `\nCaptured: ${clock(Date.parse(data.default_time))} UTC` : '');
   const choices = data.catalogs || [];
   $('catalog').replaceChildren(...choices.map(c => new Option(`${c.name}${c.count ? ' · ' + c.count.toLocaleString() : ''}`, c.id)));
   if (![...$('catalog').options].some(o => o.value === data.group)) $('catalog').add(new Option(data.source, data.group));
@@ -735,7 +738,7 @@ async function start() {
       document.documentElement.dataset.demo = 'true';
       state.servoMotion = state.layers.aircraft = false;
       state.layers.staticStars = true;
-      $('sync-status').textContent = 'Browser demo · bundled orbit data';
+      $('sync-status').textContent = 'Recorded orbit playback';
       $('now').textContent = 'Snapshot time';
     }
     renderStations(); reflectFieldForm(); updateFocusReadout(); bindControls();

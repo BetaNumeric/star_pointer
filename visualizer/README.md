@@ -18,9 +18,16 @@ and reload the browser. There is no Node/npm build or CDN dependency.
 
 ## GitHub Pages demo
 
-The browser demo uses a bundled CelesTrak snapshot, the bright-star catalog,
-and direct pointing for Single and Array scenes. **Snapshot time** returns
-to the snapshot's recorded UTC time. For live aircraft, servo-motion
+The browser demo uses recorded CelesTrak orbital elements, the bright-star
+catalog, and direct pointing for Single and Array scenes. Choose a full recorded
+set under **Settings → Satellite catalog**. Bright satellites loads first.
+All Active, Space Stations, Weather, and Navigation load on demand. **Snapshot
+time** returns to the selected catalog's capture time. The **Info** tab shows
+the capture time and latest element epoch in UTC.
+
+The five full datasets were exported from the Pi's CelesTrak cache on
+2026-12-17. Playback calculates positions from those saved elements in the
+browser. For live aircraft, servo-motion
 simulation, and desktop sync, launch the local viewer above.
 
 From the project root, build and preview the same files that Pages publishes.

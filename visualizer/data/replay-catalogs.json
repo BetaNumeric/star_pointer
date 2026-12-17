@@ -1,0 +1,32 @@
+[
+  {
+    "id": "active",
+    "name": "All active satellites",
+    "count": 16963,
+    "file": "replays/active.json"
+  },
+  {
+    "id": "visual",
+    "name": "Bright satellites",
+    "count": 155,
+    "file": "replays/visual.json"
+  },
+  {
+    "id": "stations",
+    "name": "Space stations",
+    "count": 17,
+    "file": "replays/stations.json"
+  },
+  {
+    "id": "weather",
+    "name": "Weather satellites",
+    "count": 75,
+    "file": "replays/weather.json"
+  },
+  {
+    "id": "gnss",
+    "name": "Navigation satellites",
+    "count": 155,
+    "file": "replays/gnss.json"
+  }
+]
