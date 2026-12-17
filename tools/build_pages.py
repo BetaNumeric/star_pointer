@@ -1,4 +1,4 @@
-"""Assemble the static visualizer and landing page for GitHub Pages."""
+"""Assemble the static visualizer for GitHub Pages."""
 import argparse
 from datetime import datetime
 import json
@@ -17,7 +17,7 @@ def main():
     viewer = ROOT / 'visualizer'
     modules = [path.relative_to(ROOT) for pattern in ('*.js', '*.mjs') for path in viewer.glob(pattern)]
     files = set(modules) | {Path(name) for name in (
-        'index.html', 'visualizer/index.html', 'visualizer/style.css', 'visualizer/icon.svg',
+        'visualizer/style.css', 'visualizer/icon.svg',
         'visualizer/README.md', 'data/README.md', 'visualizer/data/sample-orbits.json',
         'visualizer/data/land.geojson', 'visualizer/vendor/three.module.min.js',
         'visualizer/vendor/three.core.min.js', 'visualizer/vendor/THREE-LICENSE.txt',
@@ -25,16 +25,18 @@ def main():
         'phone_controller/vendor/SATELLITE-LICENSE.md',
     )}
     stars = Path('visualizer/data/demo-stars.json')
+    generated = {Path('index.html'), Path('visualizer/index.html'), stars}
     existing = {path.relative_to(output) for path in output.rglob('*') if path.is_file() or path.is_symlink()}
-    if existing - files - {stars} or any((output / path).is_symlink() for path in existing):
+    if existing - files - generated or any((output / path).is_symlink() for path in existing):
         parser.error('Choose an output directory that contains only the Pages build.')
     for path in sorted(files):
         destination = output / path
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, destination)
-    home = output / 'visualizer/index.html'
-    home.write_text(home.read_text(encoding='utf-8').replace('<html lang="en">', '<html lang="en" data-demo>', 1),
-                    encoding='utf-8')
+    html = (viewer / 'index.html').read_text(encoding='utf-8').replace('<html lang="en">', '<html lang="en" data-demo>', 1)
+    (output / 'visualizer/index.html').write_text(html, encoding='utf-8')
+    (output / 'index.html').write_text(html.replace('<head>', '<head>\n  <base href="./visualizer/">', 1),
+                                     encoding='utf-8')
     sys.path.insert(0, str(ROOT))
     from stellar_sky import stellar_sky
 

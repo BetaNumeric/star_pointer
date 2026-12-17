@@ -30,11 +30,11 @@ python tools/build_pages.py
 python -m http.server 8766 --bind 127.0.0.1 --directory .review/pages
 ```
 
-Open `http://127.0.0.1:8766/` and choose **Launch 3D demo**.
+Open `http://127.0.0.1:8766/` to launch the visualizer.
 
 On GitHub, choose **Settings → Pages → Source → GitHub Actions**. Then run
 **Publish visualizer demo** from the **Actions** tab on the default branch.
-The workflow publishes the landing page and the demo assets. The Pi
+The workflow publishes the visualizer and its demo assets. The Pi
 controller and its settings stay on the Pi.
 
 ## Viewer and controls
