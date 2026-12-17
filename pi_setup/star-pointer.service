@@ -1,0 +1,12 @@
+[Unit]
+Description=Star Pointer phone controller
+
+[Service]
+WorkingDirectory=%h/star_pointer
+ExecStart=%h/star_pointer/.venv/bin/python -u %h/star_pointer/pi_controller.py --bind 0.0.0.0 --startup-marker %t/star-pointer-started
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

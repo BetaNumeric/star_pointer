@@ -1,0 +1,319 @@
+import {SkyMap} from './sky.mjs';
+import {manualPad} from './manual-pad.mjs';
+
+const byId = id => document.getElementById(id);
+const fields = byId('settings').elements;
+const aim = byId('aim');
+const catalogChoice = byId('orbit-group');
+const intensity = byId('intensity');
+const joystick = byId('joystick');
+const stops = document.querySelectorAll('[data-action="stop"]');
+const powerLabels = {
+    'restart-controller': 'Restart Star Pointer',
+    'reboot-pi': 'Reboot the Pi',
+    'shutdown-pi': 'Shut down the Pi',
+};
+const catalogNames = Object.fromEntries([...catalogChoice.options].map(option => [option.value, option.textContent]));
+const keyName = 'star-pointer-key';
+function storedKey(storage) {
+    try { return window[storage].getItem(keyName) || ''; }
+    catch { return ''; }
+}
+function forgetKeys() {
+    for (const storage of ['localStorage', 'sessionStorage']) {
+        try { window[storage].removeItem(keyName); }
+        catch { /* Storage can be disabled by browser settings. */ }
+    }
+}
+let key = storedKey('localStorage') || storedKey('sessionStorage');
+let current = null;
+let powerAction = null;
+let saving = 0;
+let edited = false;
+let intensityEdited = false;
+let revision = 0;
+const sky = new SkyMap(request, updateStartButton);
+const canJog = () => current?.ready && current.manual && !current.laser_requested && !current.laser_test;
+const releaseManual = manualPad(joystick, command, canJog);
+byId('manual-controls').addEventListener('toggle', event => { if (!event.target.open) releaseManual(); });
+
+function showNotice(message = '') {
+    byId('notice').textContent = message;
+    byId('notice').hidden = !message;
+}
+
+function showLocked() {
+    byId('controller').hidden = true;
+    byId('unlock').hidden = false;
+    byId('connection').textContent = 'Locked';
+    sky.clear();
+    releaseManual();
+}
+
+async function request(path, options = {}, binary = false) {
+    const requestKey = key;
+    const response = await fetch(path, {
+        cache: 'no-store', signal: AbortSignal.timeout(binary ? 12000 : 4500), ...options,
+        headers: { Authorization: `Bearer ${requestKey}`, ...options.headers },
+    });
+    const serverVersion = response.headers.get('X-Controller-Version');
+    if (serverVersion) {
+        byId('version-update').hidden = byId('controller-version').textContent === `v${serverVersion}`;
+    }
+    if (binary && response.ok) return response.arrayBuffer();
+    const body = await response.json();
+    if (response.status === 401 && key === requestKey) {
+        key = '';
+        current = null;
+        forgetKeys();
+        showLocked();
+    }
+    if (!response.ok) throw new Error(body.error);
+    return body;
+}
+
+function render(state) {
+    const fillSettings = !edited;
+    current = state;
+    powerAction = state.power_action;
+    byId('unlock').hidden = true;
+    byId('controller').hidden = false;
+    byId('connection').textContent = state.demo ? 'Demo' : state.ready ? `Uno · ${state.mode}` : 'Uno offline';
+    renderTarget();
+    if (byId('status').textContent !== state.message) byId('status').textContent = state.message;
+    byId('system-controls').hidden = !state.system_controls;
+    for (const action of Object.keys(powerLabels)) {
+        document.querySelector(`[data-action="${action}"]`).disabled = !!state.power_action;
+    }
+    byId('target-label').textContent = (state.following || state.intent === 'follow') ?
+        ({nearest_distance: 'Following · nearest by distance', nearest_zenith: 'Following · closest to zenith',
+          selected: 'Following · selected satellite'})[state.follow_mode] : state.manual ? 'Manual control' : 'Mount';
+    byId('clock').textContent = state.clock ? `Clock · ${state.clock_source}` : 'Clock needs synchronization';
+    byId('catalog-count').textContent = `${state.orbit_count.toLocaleString()} saved${state.old_orbits ? ' · over 7 days old' : ''}`;
+    byId('catalog').textContent = state.orbit_staged ? 'New orbits ready · apply between targets or when idle' : state.catalog;
+    for (const option of catalogChoice.options) {
+        const group = option.value, count = group === 'combined' ? null : state.groups[group];
+        const text = catalogNames[group] + (count ? ` · ${count.toLocaleString()}` : '');
+        if (option.textContent !== text) option.textContent = text;
+        if (group === 'imported') option.hidden = !count && group !== state.orbit_group;
+    }
+    if (catalogChoice.value !== state.orbit_group) catalogChoice.value = state.orbit_group;
+    byId('settings').querySelector('[type=submit]').disabled = false;
+    document.querySelector('[data-action="use-phone-time"]').disabled = false;
+    const active = state.following || !!state.intent || state.centering || state.jogging || state.laser_test;
+    catalogChoice.disabled = active || state.orbit_pending;
+    for (const button of stops) button.disabled = !state.ready && !active;
+    document.querySelector('[data-action="center"]').disabled = !state.ready || active;
+    document.querySelector('[data-action="refresh"]').disabled = !state.can_refresh || state.orbit_pending ||
+        !state.clock || state.demo;
+    aim.querySelector('[type=submit]').disabled = !state.ready || active || state.laser_requested;
+    const guard = byId('guard-status');
+    guard.hidden = !state.settings.aircraft_guard;
+    if (!guard.hidden) guard.textContent = state.aircraft_guard_status || 'Aircraft blanking enabled';
+    const laser = byId('laser');
+    const canTest = !active && state.mode === 'HOLD';
+    laser.disabled = !state.ready || (!state.laser_requested && !state.laser_test &&
+        !(state.following && state.acquired) && !canTest);
+    laser.textContent = state.laser_test ? 'Stop laser test' : state.laser_on ? 'Laser on · turn off' :
+        state.laser_requested ? 'Laser blanked · turn off' : canTest ? 'Test laser · 2 s' : 'Laser off · turn on';
+    laser.setAttribute('aria-pressed', String(state.laser_on));
+    const manual = byId('manual-toggle');
+    manual.textContent = state.manual ? 'End manual control' : 'Enable manual control';
+    manual.disabled = !state.ready || (active && !state.manual);
+    joystick.setAttribute('aria-disabled', String(!canJog()));
+    byId('intensity-control').hidden = !state.laser_pwm;
+    intensity.disabled = !state.ready;
+    if (!intensityEdited) showIntensity(state.settings.brightness);
+    if (fillSettings) {
+        for (const [name, value] of Object.entries(state.settings)) {
+            if (!fields[name]) continue;
+            if (fields[name].type === 'checkbox') fields[name].checked = value;
+            else if (fields[name].value !== String(value)) fields[name].value = value;
+        }
+    }
+    sky.update(state);
+    updateStartButton();
+}
+
+function renderTarget() {
+    const range = current?.distance_km;
+    const distance = byId('show-distance').checked && range !== null && range !== undefined ?
+        ` · ${range.toLocaleString()} km` : '';
+    byId('target').textContent = current?.target ? current.target + distance : '—';
+    const age = current?.target_element_age_days;
+    const ageLabel = byId('target-orbit-age');
+    ageLabel.hidden = !Number.isFinite(age);
+    if (!ageLabel.hidden) {
+        const time = Math.abs(age) >= 1 ? `${Math.abs(age).toFixed(1)} d` : `${Math.round(Math.abs(age)*24)} h`;
+        ageLabel.textContent = age < 0 ? `Orbit epoch · ${time} ahead` : `Orbit epoch · ${time} old`;
+    }
+}
+
+function updateStartButton() {
+    const active = current?.following || current?.intent || current?.centering || current?.jogging || current?.laser_test;
+    const hasSelection = sky.selection?.kind === 'satellite' && sky.orbitVersion === current?.orbit_version;
+    document.querySelector('[data-action="start"]').disabled = !current?.ready || active || !current.clock ||
+        !current.orbit_count || (byId('follow-mode').value === 'selected' && !hasSelection);
+}
+
+function showIntensity(value) {
+    intensity.value = value;
+    byId('intensity-value').value = `${value}%`;
+}
+
+async function poll() {
+    const version = revision;
+    if (key && !saving && !document.hidden) {
+        try {
+            const state = await request('api/status');
+            if (version === revision) render(state);
+        } catch (error) {
+            if (version === revision && !byId('controller').hidden) {
+                current = null;
+                releaseManual();
+                joystick.setAttribute('aria-disabled', 'true');
+                intensity.disabled = true;
+                sky.disconnect();
+                byId('connection').textContent = 'Connection lost';
+                byId('status').textContent = powerAction === 'shutdown-pi' ?
+                    'Pi offline · power it on to reconnect' : 'Waiting for the Pi';
+                document.querySelectorAll('.controls button:not(#lock, #phone-location)').forEach(button => {
+                    button.disabled = true;
+                });
+                catalogChoice.disabled = true;
+                for (const button of stops) button.disabled = true;
+            }
+        }
+    }
+    setTimeout(poll, current?.mount_motion?.moving || current?.centering || current?.intent === 'center' ||
+        current?.intent === 'aim' || current?.following || current?.jogging || current?.laser_test ? 300 : 1200);
+}
+
+async function command(action, data = {}) {
+    if (!current || (saving && action !== 'stop' && action !== 'laser-off')) return;
+    const version = ++revision;
+    saving++;
+    if (action !== 'jog' && action !== 'jog-stop') showNotice();
+    try {
+        const state = await request('api/command', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, data }),
+        });
+        if (action === 'settings') edited = false;
+        if (version === revision) render(state);
+        return true;
+    } catch (error) {
+        if (version === revision) showNotice(error.message);
+        return false;
+    } finally {
+        saving--;
+    }
+}
+
+byId('unlock').addEventListener('submit', async event => {
+    event.preventDefault();
+    const version = ++revision;
+    key = byId('key').value.trim();
+    try {
+        const state = await request('api/status');
+        if (version !== revision) return;
+        render(state);
+        forgetKeys();
+        try {
+            window[byId('remember').checked ? 'localStorage' : 'sessionStorage'].setItem(keyName, key);
+        } catch { /* The current connection still works when storage is disabled. */ }
+        byId('key').value = '';
+        showNotice();
+    } catch (error) {
+        if (version === revision) showNotice(error.message);
+    }
+});
+
+byId('lock').addEventListener('click', () => {
+    revision++;
+    key = '';
+    current = null;
+    edited = false;
+    intensityEdited = false;
+    forgetKeys();
+    showLocked();
+    showNotice();
+});
+
+document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
+    const action = button.dataset.action;
+    if (Object.hasOwn(powerLabels, action)) {
+        if (confirm(`${powerLabels[action]}? Tracking will stop and the laser will turn off.`))
+            command(action, {confirm: true});
+        return;
+    }
+    if (action === 'use-phone-time' && current?.following && !confirm('Update the clock and stop this following session?')) return;
+    if (action === 'start') {
+        const mode = byId('follow-mode').value;
+        command(action, {mode, norad: mode === 'selected' ? sky.selection?.id : undefined});
+    } else {
+        command(action, action === 'use-phone-time' ? { utc: new Date().toISOString() } : {});
+    }
+}));
+byId('follow-mode').addEventListener('change', updateStartButton);
+byId('show-distance').addEventListener('change', renderTarget);
+catalogChoice.addEventListener('change', () => command('catalog', {group: catalogChoice.value}));
+aim.addEventListener('submit', event => {
+    event.preventDefault();
+    command('aim', {azimuth: aim.elements.azimuth.valueAsNumber, elevation: aim.elements.elevation.valueAsNumber});
+});
+byId('laser').addEventListener('click', () => {
+    if (current?.laser_requested || current?.laser_test) command('laser-off');
+    else if (current?.acquired && confirm('Turn on the laser?')) command('laser-on');
+    else if (!current?.following && current?.mode === 'HOLD' &&
+            confirm('Test for 2 seconds? Point at a safe indoor beam stop first.')) command('laser-test');
+});
+byId('manual-toggle').addEventListener('click', () => command(current?.manual ? 'stop' : 'manual'));
+intensity.addEventListener('input', () => {
+    intensityEdited = true;
+    showIntensity(intensity.value);
+});
+intensity.addEventListener('change', async () => {
+    const percent = intensity.valueAsNumber;
+    await command('brightness', {percent});
+    intensityEdited = false;
+    if (current) showIntensity(current.settings.brightness);
+});
+intensity.addEventListener('pointercancel', () => {
+    intensityEdited = false;
+    if (current) showIntensity(current.settings.brightness);
+});
+byId('settings').addEventListener('input', () => { edited = true; });
+byId('settings').addEventListener('submit', event => {
+    event.preventDefault();
+    const data = Object.fromEntries([...fields].filter(field => field.name).map(field => [
+        field.name, field.type === 'checkbox' ? field.checked : field.valueAsNumber,
+    ]));
+    if (current?.following && !confirm('Save settings and stop this following session?')) return;
+    command('settings', data);
+});
+
+const phoneLocation = byId('phone-location');
+if (window.isSecureContext && navigator.geolocation) {
+    phoneLocation.hidden = false;
+    phoneLocation.addEventListener('click', () => {
+        const version = revision;
+        phoneLocation.disabled = true;
+        navigator.geolocation.getCurrentPosition(({coords}) => {
+            phoneLocation.disabled = false;
+            if (version !== revision) return;
+            fields.latitude.value = coords.latitude.toFixed(6);
+            fields.longitude.value = coords.longitude.toFixed(6);
+            edited = true;
+            showNotice('Location filled in. Save settings to use it.');
+        }, error => {
+            phoneLocation.disabled = false;
+            if (version === revision) showNotice(error.message || 'Phone location unavailable.');
+        }, {timeout: 10000, maximumAge: 30000});
+    });
+}
+
+showLocked();
+poll();
+if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+}

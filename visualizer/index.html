@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080e16">
+  <title>Orbital Field</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+  <main class="viewer">
+    <div class="scene-wrap" id="scene-wrap">
+      <canvas id="scene" tabindex="0" aria-label="3D Earth and field. Scroll to zoom, drag to look or orbit, right-drag for free look at any height. WASD or arrows to walk on the ground, Shift to crouch, Ctrl to run, Space to jump."></canvas>
+      <div id="labels" class="scene-labels" aria-hidden="true"></div>
+      <div id="crosshair" class="walking-crosshair" aria-hidden="true">+</div>
+      <div id="loading" class="loading"><span class="spinner"></span><span>Loading…</span></div>
+      <div id="walk-controls" class="walk-controls" aria-label="Walking controls"><button data-walk-key="KeyW" aria-label="Walk forward">↑</button><div><button data-walk-key="KeyA" aria-label="Walk left">←</button><button data-walk-key="KeyS" aria-label="Walk backward">↓</button><button data-walk-key="KeyD" aria-label="Walk right">→</button></div><button data-walk-key="ShiftLeft" class="jump-button" aria-label="Hold to crouch">Crouch</button><button data-walk-key="Space" class="jump-button" aria-label="Jump">Jump</button></div>
+      <nav class="navigation-controls" aria-label="Zoom and fly"><button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button><button id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button><button id="fly-out" title="Fly out to Earth" aria-label="Fly out to Earth">↗</button><button id="return-ground" title="Return to ground" aria-label="Return to ground">⌂</button></nav>
+    </div>
+    <button id="panel-toggle" class="panel-toggle" aria-expanded="false" aria-controls="settings-panel">Settings / Info</button>
+    <aside id="settings-panel" class="panel" aria-labelledby="panel-title" hidden inert>
+      <header class="panel-header"><h1 id="panel-title">Orbital Field</h1><button id="panel-close" class="icon-button" aria-label="Close settings">×</button></header>
+      <div class="panel-tabs" role="tablist" aria-label="Settings or information">
+        <button id="settings-tab" role="tab" data-panel-tab="settings" aria-controls="panel-settings" aria-selected="true">Settings</button>
+        <button id="info-tab" role="tab" data-panel-tab="info" aria-controls="panel-info" aria-selected="false" tabindex="-1">Info</button>
+      </div>
+      <div class="panel-content">
+        <div id="panel-settings" role="tabpanel" aria-labelledby="settings-tab">
+          <section><div class="view-controls" aria-label="Fly to"><button data-view="walk" class="active">Ground</button><button data-view="field">Field</button><button data-view="regional">Region</button><button data-view="globe">Earth</button><button id="reset-camera" title="Return to entrance" aria-label="Return to entrance">↺</button><button id="fullscreen" title="Full screen" aria-label="Full screen">⛶</button></div></section>
+          <div class="range-label"><label for="camera-fov">Camera FOV</label><span class="number-setting"><input id="camera-fov-label" type="number" step="any" value="70" aria-label="Camera field of view in degrees"><span>°</span></span></div><input id="camera-fov" type="range" min="1" max="179" value="70" step="any">
+          <section>
+            <label class="switch-row"><span>Sync with servo app</span><input id="sync-servo" type="checkbox"></label>
+            <p id="sync-status" class="hint" role="status">Independent simulation</p>
+            <label class="pin-label" for="catalog">Satellite catalog</label><select id="catalog"></select>
+          </section>
+          <details class="settings-section" open><summary>Scene</summary>
+            <p id="field-dimensions" class="hint">1 pointer</p>
+            <div class="segments" id="scenarios" aria-label="Scene mode"><button data-scenario="single" class="active">Single</button><button data-scenario="array">Array</button></div>
+            <label class="switch-row"><span>Indoor mode</span><input id="indoor-mode" type="checkbox" aria-describedby="indoor-hint"></label>
+            <div id="indoor-controls" hidden>
+              <p id="indoor-hint" class="hint">Look up to see the beam trail on the ceiling.</p>
+              <div class="range-label"><label for="ceiling-height">Ceiling height</label><span class="number-setting"><input id="ceiling-height-label" type="number" step="any" value="3.6" aria-label="Ceiling height in metres"><span>m</span></span></div><input id="ceiling-height" type="range" min=".1" max="10" value="3.6" step="any">
+              <div class="range-label"><label for="room-transparency">Room transparency</label><span class="number-setting"><input id="room-transparency-label" type="number" min="0" max="100" step="any" value="0" aria-label="Room transparency in percent"><span>%</span></span></div><input id="room-transparency" type="range" min="0" max="100" value="0" step="any">
+              <label class="switch-row"><span>Stop beam at ceiling</span><input id="stop-at-ceiling" type="checkbox" checked></label>
+              <label class="switch-row"><span>Trail color</span><input id="trail-color" type="color" value="#54f58a"></label>
+              <div class="range-label"><label for="trail-width">Trail width</label><span class="number-setting"><input id="trail-width-label" type="number" step="any" value="170" aria-label="Trail width in millimetres"><span>mm</span></span></div><input id="trail-width" type="range" min="1" max="500" value="170" step="any">
+              <div class="range-label"><label for="trail-fade">Trail fade duration</label><span class="number-setting"><input id="trail-fade-label" type="number" step="any" value="8" aria-label="Trail fade duration in seconds"><span>s</span></span></div><input id="trail-fade" type="range" min=".1" max="30" value="8" step="any">
+            </div>
+            <div id="field-controls">
+              <form id="field-form">
+                <div id="array-shape" class="input-pair" hidden><label>Rows<input id="field-rows" type="number" min="1" max="100" step="1" value="6" required disabled></label><label>Columns<input id="field-columns" type="number" min="1" max="100" step="1" value="6" required disabled></label></div>
+                <div class="input-pair"><label id="spacing-wrap" hidden>Spacing · m<input id="field-spacing" type="number" step="any" value="8" required disabled></label><label>Height · m<input id="field-height" type="number" step="any" value="1.25" required></label></div>
+                <details><summary>Location</summary><div class="input-pair"><label>Latitude<input id="field-lat" type="number" min="-90" max="90" step="any" value="53.073635" required></label><label>Longitude<input id="field-lon" type="number" min="-180" max="180" step="any" value="8.806422" required></label></div></details>
+                <button class="small-button full" type="submit">Apply</button>
+              </form>
+            </div>
+            <div id="player-select-wrap" hidden><label class="pin-label" for="player-select">Pointer</label><select id="player-select"></select></div>
+            <label class="switch-row"><span>Beam color</span><input id="beam-color" type="color" value="#54f58a"></label>
+            <div class="range-label"><label for="beam-width">Beam width</label><span class="number-setting"><input id="beam-width-label" type="number" step="any" value="20" aria-label="Beam width in millimetres"><span>mm</span></span></div><input id="beam-width" type="range" min="5" max="100" value="20" step="any">
+            <details><summary>Assignments</summary><div id="station-list" class="station-list"></div></details>
+          </details>
+          <section>
+            <h2>Show</h2>
+            <label class="switch-row"><span>Stars</span><input id="show-stars" type="checkbox" checked></label>
+            <label class="switch-row"><span>Constellations</span><input id="show-constellations" type="checkbox" checked></label>
+            <label class="switch-row"><span>Star / constellation labels</span><input id="show-star-labels" type="checkbox"></label>
+            <p id="star-status" class="hint" role="status" hidden></p>
+            <label class="switch-row"><span>Live aircraft</span><input id="show-aircraft" type="checkbox" checked></label>
+            <p id="aircraft-status" class="hint" role="status"></p>
+            <details><summary>Aircraft options</summary>
+              <label class="switch-row"><span>Aircraft labels / distance</span><input id="show-aircraft-labels" type="checkbox"></label>
+              <label class="switch-row"><span>Aircraft paths · last 5 min</span><input id="show-aircraft-paths" type="checkbox"></label>
+              <p class="hint">Cyan diamonds · display only · 100 km.<br>Updates every 10 s. Sends location to adsb.lol.</p>
+              <a class="hint" href="https://www.adsb.lol/docs/open-data/api" target="_blank" rel="noopener">ADSB.lol · ODbL 1.0 ↗</a>
+              <button id="retry-aircraft" class="small-button" hidden>Retry aircraft</button>
+            </details>
+            <label class="switch-row"><span>Satellite labels</span><input id="show-satellite-labels" type="checkbox"></label>
+            <label class="switch-row"><span>Pointer labels</span><input id="show-labels" type="checkbox"></label>
+            <label class="switch-row"><span>Satellites</span><input id="show-satellites" type="checkbox" checked></label>
+            <label class="switch-row"><span>All satellites</span><input id="show-all-satellites" type="checkbox" aria-describedby="satellite-legend"></label>
+            <p id="satellite-legend" class="hint satellite-legend" hidden><span class="satellite-above" aria-hidden="true">●</span> Above horizon <span class="satellite-below" aria-hidden="true">●</span> Below horizon</p>
+            <label class="switch-row"><span>Orbit paths</span><input id="show-paths" type="checkbox"></label>
+            <label class="switch-row"><span>Grid</span><input id="show-grid" type="checkbox" checked></label>
+          </section>
+          <details class="settings-section"><summary>Targets</summary>
+            <label class="sr-only" for="mode">Assignment</label><select id="mode"><option value="ranked" selected>Distance rank</option><option value="hold">Hold until setting</option><option value="highest">Highest elevation</option><option value="nearest">Nearest per station</option><option value="shared">Shared satellite</option><option value="selected" hidden disabled>Selected in servo app</option></select>
+            <p id="ranking-note" class="hint">Ranks from array center.</p>
+            <label class="switch-row"><span>Different targets</span><input id="distinct" type="checkbox" checked></label>
+            <div class="range-label"><label for="elevation">Min. elevation</label><output id="elevation-label">0°</output></div><input id="elevation" type="range" min="0" max="60" value="0" step="1">
+            <label class="pin-label" for="pinned">Manual target</label><select id="pinned"><option value="">Automatic</option></select>
+          </details>
+          <details class="settings-section"><summary>Movement</summary>
+            <label class="switch-row"><span>Servo movement</span><input id="servo-motion" type="checkbox" checked></label>
+            <div id="motion-controls">
+              <label class="switch-row"><span>Blank while slewing / waiting</span><input id="blank-slew" type="checkbox" checked></label>
+              <div class="input-pair"><label>Speed · °/s<input id="mount-speed" type="number" min="0.5" max="120" step="0.5" value="60"></label><label>Gap wait · s<input id="gap-wait" type="number" min="0" max="60" value="15"></label></div>
+              <label>Reference azimuth · °<input id="mount-reference" type="number" min="0" max="360" step="any" value="90"></label>
+              <label class="switch-row"><span>Pan clockwise</span><input id="mount-clockwise" type="checkbox"></label>
+            </div>
+          </details>
+          <details class="settings-section"><summary>Playback</summary>
+            <div class="transport"><button id="play" class="play-button" aria-label="Pause simulation">Ⅱ</button><label class="sr-only" for="speed">Speed</label><select id="speed"><option value="1" selected>1×</option><option value="10">10×</option><option value="30">30×</option><option value="60">60×</option><option value="120">120×</option></select><button id="now" class="small-button">Now</button></div>
+            <div class="clock"><strong id="clock">—</strong><small>UTC</small></div>
+            <form id="time-form" class="time-form"><label for="observing-time">UTC date &amp; time</label><div><input id="observing-time" type="datetime-local" step="1" min="1900-01-01T00:00" max="2100-12-31T23:59:59" required><button id="set-time" class="small-button" type="submit">Set time</button></div></form>
+            <div class="seek-row"><span id="timeline-start">—</span><input id="timeline" type="range" min="0" max="3600" step="1" value="0" aria-label="Seek up to one hour ahead"><span id="timeline-offset">+00:00</span></div>
+            <p id="playback-note" class="hint" hidden></p>
+          </details>
+        </div>
+        <div id="panel-info" role="tabpanel" aria-labelledby="info-tab" hidden>
+          <section class="info-summary"><span id="scene-status">Loading…</span><small id="epoch-mode">SGP4</small></section>
+          <dl class="metrics"><div><dt>Pointers</dt><dd id="metric-stations">—</dd></div><div><dt>Beams</dt><dd id="metric-beams">—</dd></div><div><dt>Above horizon</dt><dd id="metric-visible">—</dd></div><div><dt>In catalog</dt><dd id="metric-shown">—</dd></div></dl>
+          <section><h2>Controls</h2><p class="hint">Scroll: zoom · drag: look / orbit<br>Right-drag: free look at any height<br>Ground: WASD / arrows · Shift crouch · Ctrl run · Space jump</p><p id="walk-position" class="hint">Eye height 1.70 m</p><p id="view-scale" class="hint">Metres</p><p id="focus-name" class="hint"></p><p id="focus-coordinates" class="hint"></p></section>
+          <section><h2>Data</h2><p id="source-short" class="hint"></p><p id="scene-sample" class="hint"></p><p id="data-info" class="hint">Loading…</p><button id="update-orbits" class="small-button full">↻ Refresh CelesTrak</button><p class="hint">Downloads limited to once per 2 hours.</p></section>
+          <section id="inspector" class="inspector" hidden><div class="section-title"><h2 id="inspect-name"></h2><button id="close-inspector" class="icon-button" aria-label="Close satellite details">×</button></div><p id="inspect-id" class="hint"></p><dl id="inspect-values"></dl><button id="pin-inspected" class="small-button full">Assign to pointer</button></section>
+          <section><p class="hint">Commanded motion. Illustrative beams. Sync is read-only.</p><nav class="credits" aria-label="Data credits"><a href="./README.md" target="_blank" rel="noopener">Model notes ↗</a><a href="https://celestrak.org/NORAD/documentation/gp-data-formats.php" target="_blank" rel="noopener">CelesTrak ↗</a><a href="https://codeberg.org/astronexus/hyg" target="_blank" rel="noopener" title="HYG Stellar Database 4.1 by David Nash / Astronexus">HYG stars · CC BY-SA 4.0 ↗</a><a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth ↗</a><a href="./vendor/THREE-LICENSE.txt" target="_blank" rel="noopener">Three.js ↗</a></nav></section>
+        </div>
+      </div>
+    </aside>
+    <div id="message" class="message" role="status" hidden></div>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

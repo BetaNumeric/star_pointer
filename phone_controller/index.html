@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0c121c">
+    <title>Star Pointer</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/app-192.png">
+    <link rel="apple-touch-icon" href="icons/app-192.png">
+    <link rel="stylesheet" href="starter.css">
+    <link rel="stylesheet" href="controller.css">
+    <script type="module" src="controller.js"></script>
+</head>
+<body>
+<main>
+    <header>
+        <div><h1>Star Pointer</h1>
+            <small class="muted"><span id="controller-version">v__CONTROLLER_VERSION__</span>
+                <a id="version-update" href="./" hidden>Reload to update</a></small>
+        </div>
+        <span id="connection">Connecting</span>
+    </header>
+    <form id="unlock" class="card">
+        <label for="key">Controller key</label>
+        <input id="key" type="password" required autocomplete="current-password" autocapitalize="none" spellcheck="false">
+        <label class="check"><input id="remember" type="checkbox" checked> Remember on this phone</label>
+        <button>Connect</button>
+    </form>
+    <output id="notice" role="status" hidden></output>
+    <div id="controller" hidden>
+        <section class="card sky" aria-labelledby="sky-title">
+            <div class="sky-header">
+                <div><h2 id="sky-title">Sky map</h2><p class="muted" id="sky-summary">Loading sky data…</p></div>
+                <div class="zoom" aria-label="Map controls">
+                    <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+                    <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+                    <button id="expand-sky" type="button" aria-label="Expand sky map" aria-pressed="false">⛶</button>
+                </div>
+            </div>
+            <canvas id="sky" aria-label="Local sky, north at top. Use the satellite list to select a target."></canvas>
+            <div class="sky-pick">
+                <div class="sky-stats">
+                    <button id="pick-nearest" type="button" disabled><small>Nearest by distance</small><span class="stat-row"><span>—</span><span></span></span></button>
+                    <button id="pick-highest" type="button" disabled><small>Closest to zenith</small><span class="stat-row"><span>—</span><span></span></span></button>
+                </div>
+                <select id="satellite-select" aria-label="Inspect a satellite"><option value="">Select a satellite</option></select>
+                <p id="sky-selection" class="muted">Tap a dot to inspect it.</p>
+                <p id="aircraft-status" class="muted"></p>
+            </div>
+            <details class="layers">
+                <summary>Map layers &amp; legend</summary>
+                <div class="layer-options">
+                    <label class="check"><input id="show-stars" type="checkbox" checked> Stars</label>
+                    <label class="check"><input id="show-constellations" type="checkbox" checked> Constellations</label>
+                    <label class="check"><input id="show-star-labels" type="checkbox"> Star labels</label>
+                    <label class="check"><input id="show-satellites" type="checkbox" checked> Satellites</label>
+                    <label class="check"><input id="show-satellite-labels" type="checkbox"> Satellite labels</label>
+                    <label class="check"><input id="show-tracked-label" type="checkbox" checked> Tracked label</label>
+                    <label class="check"><input id="show-distance" type="checkbox" checked> Distance</label>
+                    <label class="check"><input id="show-path" type="checkbox" checked> Selected pass</label>
+                    <label class="check"><input id="show-slew" type="checkbox" checked> Planned mount path</label>
+                    <label class="check"><input id="show-aircraft" type="checkbox" checked> Aircraft</label>
+                    <label class="check"><input id="show-below-aircraft" type="checkbox" checked> Below horizon</label>
+                    <label class="check"><input id="show-aircraft-labels" type="checkbox"> Aircraft labels</label>
+                    <label class="check"><input id="show-aircraft-trails" type="checkbox"> Aircraft trails</label>
+                    <label class="check"><input id="show-aircraft-vectors" type="checkbox" checked> Aircraft vectors</label>
+                    <label class="check vector-horizon">Seconds ahead
+                        <input id="vector-seconds" type="number" min="5" max="300" step="1" value="60">
+                    </label>
+                </div>
+                <div class="legend">
+                    <span class="legend-sat">Satellite</span><span class="legend-track">Tracked</span>
+                    <span class="legend-mount">Mount</span><span class="legend-gap">Outside reach</span>
+                    <span class="legend-slew">Planned move</span>
+                    <span class="legend-aircraft">Aircraft</span><span class="legend-below">Below horizon</span>
+                </div>
+                <p class="muted">Stars from the HYG Stellar Database 4.1. <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></p>
+                <p class="muted">Aircraft from <a href="https://www.adsb.lol/docs/open-data/api">ADSB.lol</a> · ODbL 1.0.</p>
+            </details>
+            <button type="button" data-action="stop" class="stop expanded-stop" disabled>Stop</button>
+        </section>
+        <div class="controls">
+        <section class="card target" aria-labelledby="target-label">
+            <p class="muted" id="target-label">Mount</p>
+            <h2 id="target">—</h2>
+            <p class="muted" id="target-orbit-age" hidden></p>
+            <p id="status" class="muted" aria-live="polite"></p>
+        </section>
+        <div class="actions">
+            <label class="wide follow-mode">Follow
+                <select id="follow-mode">
+                    <option value="nearest_distance">Nearest by distance</option>
+                    <option value="nearest_zenith">Closest to zenith</option>
+                    <option value="selected">Selected satellite</option>
+                </select>
+            </label>
+            <button type="button" data-action="start" class="primary">Start following</button>
+            <button type="button" data-action="stop" class="stop">Stop</button>
+            <button type="button" data-action="center">Center</button>
+            <button type="button" id="laser">Laser off</button>
+        </div>
+        <p id="guard-status" class="muted" hidden></p>
+        <label id="intensity-control" class="card intensity" hidden>
+            <span>Laser intensity <output id="intensity-value" for="intensity">20%</output></span>
+            <input id="intensity" type="range" min="1" max="100" step="1" value="20">
+        </label>
+        <details id="manual-controls" class="card settings-section">
+            <summary>Manual control</summary>
+            <div class="manual-controls">
+                <button type="button" id="manual-toggle" disabled>Enable manual control</button>
+                <div id="joystick" class="joystick" role="group" tabindex="0" aria-disabled="true"
+                     aria-label="Pan and tilt joystick. Use touch, a mouse, or the arrow keys."><span></span></div>
+                <p class="muted">Release to stop. The laser stays off while moving.</p>
+            </div>
+        </details>
+        <section class="card health" aria-label="Satellite data">
+            <label class="follow-mode">Satellite catalog
+                <select id="orbit-group">
+                    <option value="active">All active satellites</option>
+                    <option value="visual">Bright satellites</option>
+                    <option value="stations">Space stations</option>
+                    <option value="weather">Weather satellites</option>
+                    <option value="gnss">Navigation satellites</option>
+                    <option value="combined">All loaded catalogs</option>
+                    <option value="imported" hidden>Imported orbit file</option>
+                </select>
+            </label>
+            <div><p id="catalog-count">No saved orbits</p><button type="button" data-action="refresh">Refresh</button></div>
+            <p id="catalog"></p>
+        </section>
+        <details class="card settings-section">
+            <summary>Aim by direction</summary>
+            <form id="aim" class="fields">
+                <label>Azimuth ° <input name="azimuth" type="number" min="0" max="360" step="any" required></label>
+                <label>Elevation ° <input name="elevation" type="number" min="0" max="90" step="any" required></label>
+                <button class="wide" type="submit" disabled>Aim with laser off</button>
+            </form>
+        </details>
+        <details class="card settings-section">
+            <summary>Settings</summary>
+            <form id="settings" class="fields">
+                <label>Latitude <input name="latitude" type="number" min="-90" max="90" step="any" required></label>
+                <label>Longitude <input name="longitude" type="number" min="-180" max="180" step="any" required></label>
+                <button id="phone-location" class="wide" type="button" hidden>Use phone location</button>
+                <label>Mount heading ° <input name="heading" type="number" min="0" max="360" step="any" required></label>
+                <label>Tracking speed °/s <input name="speed" type="number" min="0.5" max="120" step="any" required></label>
+                <label>Start pan ° <input name="pan" type="number" min="-134" max="134" step="any" required></label>
+                <label>Start tilt ° <input name="tilt" type="number" min="-85" max="82" step="any" required></label>
+                <label>Wait across gaps (s) <input name="gap_wait" type="number" min="0" max="60" step="any" required></label>
+                <label>Aircraft range (km) <input name="aircraft_range" type="number" min="10" max="250" step="any" required></label>
+                <label>Exclusion radius ° <input name="guard_radius" type="number" min=".5" max="30" step="any" required></label>
+                <label class="check wide"><input name="aircraft_guard" type="checkbox"> Blank near reported aircraft</label>
+                <p class="muted wide guard-help">Uses live ADS-B reports and blanks the laser if data is stale. Reports can miss aircraft.</p>
+                <label class="check"><input name="clockwise" type="checkbox"> Pan clockwise</label>
+                <label class="check wide"><input name="auto_follow" type="checkbox"> Start following on Pi boot</label>
+                <label class="check wide"><input name="auto_reconnect" type="checkbox"> Resume tracking after Uno reconnects</label>
+                <label class="check wide"><input name="auto_refresh" type="checkbox"> Auto-refresh orbits while idle</label>
+                <button class="wide" type="submit">Save settings</button>
+            </form>
+        </details>
+        <details class="card settings-section" id="system-controls" hidden>
+            <summary>System</summary>
+            <div class="controls">
+                <button type="button" data-action="restart-controller">Restart Star Pointer</button>
+                <button type="button" data-action="reboot-pi">Reboot Pi</button>
+                <button type="button" data-action="shutdown-pi">Shut down Pi</button>
+            </div>
+        </details>
+        <section class="card health" aria-label="Clock">
+            <div><p id="clock">Waiting for clock</p><button type="button" data-action="use-phone-time">Use phone time</button></div>
+        </section>
+        <button type="button" id="lock">Forget this phone</button>
+        </div>
+    </div>
+</main>
+</body>
+</html>

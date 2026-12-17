@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for an unavailable saved Wi-Fi network
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=20s
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,15 @@
+axis,absolute_degrees,pulse_us
+P1/pan,6,550
+P1/pan,10,630
+P1/pan,45,970
+P1/pan,90,1450
+P1/pan,135,1970
+P1/pan,170,2350
+P1/pan,178,2400
+P3/tilt,4,550
+P3/tilt,10,620
+P3/tilt,45,990
+P3/tilt,90,1470
+P3/tilt,135,1980
+P3/tilt,170,2330
+P3/tilt,173,2400
