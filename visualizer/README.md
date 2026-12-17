@@ -16,6 +16,27 @@ in its terminal stops the server. If that port is already in use, stop the old
 visualizer or choose `--port 8766`. After Python code changes, restart the server
 and reload the browser. There is no Node/npm build or CDN dependency.
 
+## GitHub Pages demo
+
+The browser demo uses a bundled CelesTrak snapshot, the bright-star catalog,
+and direct pointing for Single and Array scenes. **Snapshot time** returns
+to the snapshot's recorded UTC time. For live aircraft, servo-motion
+simulation, and desktop sync, launch the local viewer above.
+
+From the project root, build and preview the same files that Pages publishes.
+
+```sh
+python tools/build_pages.py
+python -m http.server 8766 --bind 127.0.0.1 --directory .review/pages
+```
+
+Open `http://127.0.0.1:8766/` and choose **Launch 3D demo**.
+
+On GitHub, choose **Settings → Pages → Source → GitHub Actions**. Then run
+**Publish visualizer demo** from the **Actions** tab on the default branch.
+The workflow publishes the landing page and the demo assets. The Pi
+controller and its settings stay on the Pi.
+
 ## Viewer and controls
 
 The viewer fills the browser window. **Settings / Info** opens an overlay panel

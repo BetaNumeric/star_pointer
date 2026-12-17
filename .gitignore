@@ -8,6 +8,7 @@ controller.log.[1-3]
 __pycache__/
 *.pyc
 .review/
+/_site/
 .controller-backup-*/
 .observer.json
 .ui.json

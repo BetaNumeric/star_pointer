@@ -7,6 +7,9 @@ import {liveAircraftTime, visibleAircraft} from './aircraft.mjs';
 import {utcInput, parseUtcInput} from './time.mjs';
 
 const $ = id => document.getElementById(id);
+const demoMode = globalThis.location && (document.documentElement.hasAttribute('data-demo') ||
+  new URLSearchParams(location.search).has('demo'));
+let demoRequest;
 const state = {stations: makeScenario(), field: {...DEFAULT_FIELD}, scenario: 'single', selected: 1, mode: 'ranked', distinct: true,
   minElevation: 0, time: 0, playing: true, speed: 1, view: 'walk',
   sync: false, servoMotion: true, restoreServoMotion: false, mountSpeed: 60, gapWait: 15, referenceAzimuth: 90, clockwise: false, blankOnSlew: true,
@@ -40,6 +43,7 @@ function message(text = '') {
 }
 
 async function json(url, body, timeout = 30000) {
+  if (demoRequest) return demoRequest(url, body);
   let response;
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), timeout);
   try {
@@ -247,7 +251,7 @@ function frameRequest(time) {
 
 async function refreshStars() {
   if (!metadata || starFetching || performance.now() < starRetryAt || (!state.layers.stars && !state.layers.constellations)) return;
-  if (state.layers.starData && Math.abs(state.time - Date.parse(state.layers.starData.epoch)) < STAR_REFRESH_MS) return;
+  if (state.layers.starData && (demoMode || Math.abs(state.time - Date.parse(state.layers.starData.epoch)) < STAR_REFRESH_MS)) return;
   const time = state.time; starFetching = true;
   try {
     const data = await json('/api/stars', {time: iso(time)});
@@ -260,6 +264,7 @@ async function refreshStars() {
 }
 
 async function refreshAircraft(tick, retry = false) {
+  if (demoMode) return;
   const live = liveAircraftTime(state.time, state.playing, state.speed, Date.now()) && (!state.sync || Boolean(servoState));
   state.layers.aircraftActive = state.layers.aircraft && live;
   const key = state.layers.aircraftActive ? `${state.field.lat},${state.field.lon}` : null;
@@ -550,8 +555,9 @@ function bindControls() {
     await independentPlayback(); setPlaybackSpeed(speed);
   });
   $('now').addEventListener('click', async () => {
+    if (demoMode && !metadata) return;
     await independentPlayback(); setPlaybackSpeed(1);
-    await seekTime(Date.now(), true);
+    await seekTime(demoMode ? Date.parse(metadata.default_time) : Date.now(), true);
   });
   $('observing-time').addEventListener('input', () => { timeDraft = true; });
   $('time-form').addEventListener('submit', async event => {
@@ -724,20 +730,28 @@ function animate(tick) {
 }
 
 async function start() {
-  renderStations(); reflectFieldForm(); updateFocusReadout(); bindControls();
   try {
+    if (demoMode) {
+      document.documentElement.dataset.demo = 'true';
+      state.servoMotion = state.layers.aircraft = false;
+      state.layers.staticStars = true;
+      $('sync-status').textContent = 'Browser demo · bundled orbit data';
+      $('now').textContent = 'Snapshot time';
+    }
+    renderStations(); reflectFieldForm(); updateFocusReadout(); bindControls();
     scene = new OrbitalScene($('scene'), $('labels'), item => {
       if (item.station != null) selectStation(item.station);
       if (item.satellite != null) { inspected = item.satellite; $('inspector').hidden = false; panel.open('info'); renderInspector(); }
       if (item.aircraft != null) { inspected = item.aircraft; $('inspector').hidden = false; panel.open('info'); renderInspector(); }
     });
     scene.onError = message; scene.onNavigate = updateCameraReadout;
+    if (demoMode) demoRequest = await (await import('./demo.mjs')).loadDemo();
     setView('walk'); requestAnimationFrame(animate);
     scene.loadMap().catch(() => message('Earth outline unavailable. The simulation can still run.'));
     const data = await json('/api/bootstrap');
     updateMetadata(data); state.time = Date.parse(data.default_time);
     refreshStars(); await loadScene(state.time, true);
-    $('sync-servo').disabled = false;
+    $('sync-servo').disabled = !!demoMode;
   } catch (error) {
     $('loading').hidden = true;
     message(`The visualizer could not start: ${error.message}${scene ? '' : ' This page needs WebGL2 support.'}`);

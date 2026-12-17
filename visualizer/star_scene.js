@@ -65,7 +65,8 @@ export class StarScene {
 
   update(camera, settings) {
     const data = settings.starData, time = settings.time, field = settings.field;
-    this.shell.visible = Boolean(data && Number.isFinite(time) && Math.abs(time - Date.parse(data.epoch)) <= STAR_REFRESH_MS &&
+    this.shell.visible = Boolean(data && Number.isFinite(time) &&
+      (settings.staticStars || Math.abs(time - Date.parse(data.epoch)) <= STAR_REFRESH_MS) &&
       (settings.stars || settings.constellations));
     if (!this.shell.visible) { for (const label of this.labels.values()) label.hidden = true; return; }
     if (data !== this.data) this.configure(data);

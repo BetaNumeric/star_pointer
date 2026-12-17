@@ -31,7 +31,7 @@
           <section><div class="view-controls" aria-label="Fly to"><button data-view="walk" class="active">Ground</button><button data-view="field">Field</button><button data-view="regional">Region</button><button data-view="globe">Earth</button><button id="reset-camera" title="Return to entrance" aria-label="Return to entrance">↺</button><button id="fullscreen" title="Full screen" aria-label="Full screen">⛶</button></div></section>
           <div class="range-label"><label for="camera-fov">Camera FOV</label><span class="number-setting"><input id="camera-fov-label" type="number" step="any" value="70" aria-label="Camera field of view in degrees"><span>°</span></span></div><input id="camera-fov" type="range" min="1" max="179" value="70" step="any">
           <section>
-            <label class="switch-row"><span>Sync with servo app</span><input id="sync-servo" type="checkbox"></label>
+            <label class="switch-row" data-local-only><span>Sync with servo app</span><input id="sync-servo" type="checkbox"></label>
             <p id="sync-status" class="hint" role="status">Independent simulation</p>
             <label class="pin-label" for="catalog">Satellite catalog</label><select id="catalog"></select>
           </section>
@@ -67,9 +67,9 @@
             <label class="switch-row"><span>Constellations</span><input id="show-constellations" type="checkbox" checked></label>
             <label class="switch-row"><span>Star / constellation labels</span><input id="show-star-labels" type="checkbox"></label>
             <p id="star-status" class="hint" role="status" hidden></p>
-            <label class="switch-row"><span>Live aircraft</span><input id="show-aircraft" type="checkbox" checked></label>
-            <p id="aircraft-status" class="hint" role="status"></p>
-            <details><summary>Aircraft options</summary>
+            <label class="switch-row" data-local-only><span>Live aircraft</span><input id="show-aircraft" type="checkbox" checked></label>
+            <p id="aircraft-status" class="hint" role="status" data-local-only></p>
+            <details data-local-only><summary>Aircraft options</summary>
               <label class="switch-row"><span>Aircraft labels / distance</span><input id="show-aircraft-labels" type="checkbox"></label>
               <label class="switch-row"><span>Aircraft paths · last 5 min</span><input id="show-aircraft-paths" type="checkbox"></label>
               <p class="hint">Cyan diamonds · display only · 100 km.<br>Updates every 10 s. Sends location to adsb.lol.</p>
@@ -91,7 +91,7 @@
             <div class="range-label"><label for="elevation">Min. elevation</label><output id="elevation-label">0°</output></div><input id="elevation" type="range" min="0" max="60" value="0" step="1">
             <label class="pin-label" for="pinned">Manual target</label><select id="pinned"><option value="">Automatic</option></select>
           </details>
-          <details class="settings-section"><summary>Movement</summary>
+          <details class="settings-section" data-local-only><summary>Movement</summary>
             <label class="switch-row"><span>Servo movement</span><input id="servo-motion" type="checkbox" checked></label>
             <div id="motion-controls">
               <label class="switch-row"><span>Blank while slewing / waiting</span><input id="blank-slew" type="checkbox" checked></label>
@@ -112,9 +112,9 @@
           <section class="info-summary"><span id="scene-status">Loading…</span><small id="epoch-mode">SGP4</small></section>
           <dl class="metrics"><div><dt>Pointers</dt><dd id="metric-stations">—</dd></div><div><dt>Beams</dt><dd id="metric-beams">—</dd></div><div><dt>Above horizon</dt><dd id="metric-visible">—</dd></div><div><dt>In catalog</dt><dd id="metric-shown">—</dd></div></dl>
           <section><h2>Controls</h2><p class="hint">Scroll: zoom · drag: look / orbit<br>Right-drag: free look at any height<br>Ground: WASD / arrows · Shift crouch · Ctrl run · Space jump</p><p id="walk-position" class="hint">Eye height 1.70 m</p><p id="view-scale" class="hint">Metres</p><p id="focus-name" class="hint"></p><p id="focus-coordinates" class="hint"></p></section>
-          <section><h2>Data</h2><p id="source-short" class="hint"></p><p id="scene-sample" class="hint"></p><p id="data-info" class="hint">Loading…</p><button id="update-orbits" class="small-button full">↻ Refresh CelesTrak</button><p class="hint">Downloads limited to once per 2 hours.</p></section>
+          <section><h2>Data</h2><p id="source-short" class="hint"></p><p id="scene-sample" class="hint"></p><p id="data-info" class="hint">Loading…</p><button id="update-orbits" class="small-button full" data-local-only>↻ Refresh CelesTrak</button><p class="hint" data-local-only>Downloads limited to once per 2 hours.</p></section>
           <section id="inspector" class="inspector" hidden><div class="section-title"><h2 id="inspect-name"></h2><button id="close-inspector" class="icon-button" aria-label="Close satellite details">×</button></div><p id="inspect-id" class="hint"></p><dl id="inspect-values"></dl><button id="pin-inspected" class="small-button full">Assign to pointer</button></section>
-          <section><p class="hint">Commanded motion. Illustrative beams. Sync is read-only.</p><nav class="credits" aria-label="Data credits"><a href="./README.md" target="_blank" rel="noopener">Model notes ↗</a><a href="https://celestrak.org/NORAD/documentation/gp-data-formats.php" target="_blank" rel="noopener">CelesTrak ↗</a><a href="https://codeberg.org/astronexus/hyg" target="_blank" rel="noopener" title="HYG Stellar Database 4.1 by David Nash / Astronexus">HYG stars · CC BY-SA 4.0 ↗</a><a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth ↗</a><a href="./vendor/THREE-LICENSE.txt" target="_blank" rel="noopener">Three.js ↗</a></nav></section>
+          <section><p class="hint" data-local-only>Commanded motion. Illustrative beams. Sync is read-only.</p><nav class="credits" aria-label="Data credits"><a href="./README.md" target="_blank" rel="noopener">Model notes ↗</a><a href="https://celestrak.org/NORAD/documentation/gp-data-formats.php" target="_blank" rel="noopener">CelesTrak ↗</a><a href="https://codeberg.org/astronexus/hyg" target="_blank" rel="noopener" title="HYG Stellar Database 4.1 by David Nash / Astronexus">HYG stars · CC BY-SA 4.0 ↗</a><a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth ↗</a><a href="./vendor/THREE-LICENSE.txt" target="_blank" rel="noopener">Three.js ↗</a></nav></section>
         </div>
       </div>
     </aside>
