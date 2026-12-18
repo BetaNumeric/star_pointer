@@ -132,6 +132,14 @@ On the Pi's HTTP address, **Open phone compass** opens an HTTPS page that
 needs internet access. You can return with the reading or copy it into the
 controller if your installed app opens a separate browser.
 
+Open **Meteosat rapid scan** below the sky map to see the latest EUMETView
+infrared scan of Europe. The browser fetches the image over the internet
+and checks for a new frame each minute while the panel is open and visible.
+The timestamp is the published scan time in UTC. The five-minute scan
+cadence and the time it takes a frame to appear are separate.
+**Show Meteosat-11 on sky map** selects it in the current catalog when visible.
+For original SEVIRI data, use the [EUMETSAT Data Store](https://data.eumetsat.int/).
+
 Let the Pi
 start its service and use the panel to start following, center, stop, or change
 settings. **Forget this phone** clears the saved key. **Stop** ends

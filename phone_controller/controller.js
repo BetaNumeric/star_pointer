@@ -1,6 +1,7 @@
 import {SkyMap} from './sky.mjs';
 import {manualPad} from './manual-pad.mjs';
 import {headingFromHash, localController, mountCompass} from './compass.mjs';
+import {meteosat} from './meteosat.mjs';
 
 const byId = id => document.getElementById(id);
 const fields = byId('settings').elements;
@@ -36,6 +37,17 @@ let edited = false;
 let intensityEdited = false;
 let revision = 0;
 const sky = new SkyMap(request, updateStartButton);
+const meteosatPanel = byId('meteosat');
+meteosat(meteosatPanel);
+byId('pick-meteosat').addEventListener('click', () => {
+    const id = 40732;
+    if (![...sky.select.options].some(option => option.value === String(id))) {
+        showNotice('Meteosat-11 is not visible in this catalog. Try Weather satellites and clear any filters.');
+        return;
+    }
+    sky.choose({kind: 'satellite', id});
+    showNotice();
+});
 const canJog = () => current?.ready && current.manual && !current.laser_requested && !current.laser_test;
 const releaseManual = manualPad(joystick, command, canJog);
 byId('manual-controls').addEventListener('toggle', event => { if (!event.target.open) releaseManual(); });
@@ -50,6 +62,7 @@ function showLocked() {
     byId('unlock').hidden = false;
     byId('connection').textContent = 'Locked';
     sky.clear();
+    meteosatPanel.open = false;
     releaseManual();
     byId('mount-compass').open = false;
 }

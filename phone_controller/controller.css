@@ -80,6 +80,10 @@ summary { cursor: pointer; padding: .45rem 0; }
 .legend-slew::before { width: .84rem; height: .3rem; border-radius: 0; border-top: 2px dashed #75d9ff; }
 .legend .legend-mount::before { border: 1px solid var(--swatch); border-radius: 0; background: transparent; }
 .layers a { color: #b1dbff; }
+.meteosat-info { display: grid; gap: .55rem; }
+.meteosat-info time { color: var(--accent); margin-right: .4rem; }
+.meteosat-info img { display: block; width: 100%; height: auto; border-radius: .65rem; }
+.meteosat-links { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .85rem; }
 .follow-mode { display: grid; gap: .3rem; font-size: .875rem; color: var(--muted); }
 .follow-mode select { color: #fff; }
 .sky-expanded .controls { display: none; }

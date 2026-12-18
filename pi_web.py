@@ -14,7 +14,7 @@ from stellar_sky import stellar_sky
 
 
 ROOT = Path(__file__).resolve().parent
-CONTROLLER_VERSION = '1.5.0'
+CONTROLLER_VERSION = '1.5.1'
 ORBIT_FIELDS = ('NORAD_CAT_ID', 'OBJECT_NAME', 'EPOCH', 'MEAN_MOTION', 'ECCENTRICITY', 'INCLINATION',
                 'RA_OF_ASC_NODE', 'ARG_OF_PERICENTER', 'MEAN_ANOMALY', 'MEAN_MOTION_DOT', 'MEAN_MOTION_DDOT', 'BSTAR')
 ASSETS = {
@@ -24,6 +24,7 @@ ASSETS = {
     '/controller.js': ('phone_controller/controller.js', 'text/javascript'),
     '/compass.css': ('phone_controller/compass.css', 'text/css'),
     '/compass.mjs': ('phone_controller/compass.mjs', 'text/javascript'),
+    '/meteosat.mjs': ('phone_controller/meteosat.mjs', 'text/javascript'),
     '/sky.mjs': ('phone_controller/sky.mjs', 'text/javascript'),
     '/mount-path.mjs': ('phone_controller/mount-path.mjs', 'text/javascript'),
     '/manual-pad.mjs': ('phone_controller/manual-pad.mjs', 'text/javascript'),
@@ -104,7 +105,8 @@ def serve(host, port, pointer, key):
                 self.send_header('Content-Encoding', encoding)
                 self.send_header('Vary', 'Accept-Encoding')
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+                             "connect-src 'self' https://view.eumetsat.int/geoserver/msg_rss/wms; img-src 'self' blob:")
             self.end_headers()
             self.wfile.write(payload)
 
