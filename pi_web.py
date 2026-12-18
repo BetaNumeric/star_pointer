@@ -14,7 +14,7 @@ from stellar_sky import stellar_sky
 
 
 ROOT = Path(__file__).resolve().parent
-CONTROLLER_VERSION = '1.2.0'
+CONTROLLER_VERSION = '1.5.0'
 ORBIT_FIELDS = ('NORAD_CAT_ID', 'OBJECT_NAME', 'EPOCH', 'MEAN_MOTION', 'ECCENTRICITY', 'INCLINATION',
                 'RA_OF_ASC_NODE', 'ARG_OF_PERICENTER', 'MEAN_ANOMALY', 'MEAN_MOTION_DOT', 'MEAN_MOTION_DDOT', 'BSTAR')
 ASSETS = {
@@ -22,6 +22,8 @@ ASSETS = {
     '/index.html': ('phone_controller/index.html', 'text/html'),
     '/controller.css': ('phone_controller/controller.css', 'text/css'),
     '/controller.js': ('phone_controller/controller.js', 'text/javascript'),
+    '/compass.css': ('phone_controller/compass.css', 'text/css'),
+    '/compass.mjs': ('phone_controller/compass.mjs', 'text/javascript'),
     '/sky.mjs': ('phone_controller/sky.mjs', 'text/javascript'),
     '/mount-path.mjs': ('phone_controller/mount-path.mjs', 'text/javascript'),
     '/manual-pad.mjs': ('phone_controller/manual-pad.mjs', 'text/javascript'),

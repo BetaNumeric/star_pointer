@@ -1,10 +1,13 @@
 import {SkyMap} from './sky.mjs';
 import {manualPad} from './manual-pad.mjs';
+import {headingFromHash, localController, mountCompass} from './compass.mjs';
 
 const byId = id => document.getElementById(id);
 const fields = byId('settings').elements;
 const aim = byId('aim');
 const catalogChoice = byId('orbit-group');
+const missionFilter = byId('mission-filter');
+const operationalFilter = byId('operational-filter');
 const intensity = byId('intensity');
 const joystick = byId('joystick');
 const stops = document.querySelectorAll('[data-action="stop"]');
@@ -48,6 +51,7 @@ function showLocked() {
     byId('connection').textContent = 'Locked';
     sky.clear();
     releaseManual();
+    byId('mount-compass').open = false;
 }
 
 async function request(path, options = {}, binary = false) {
@@ -89,19 +93,35 @@ function render(state) {
         ({nearest_distance: 'Following · nearest by distance', nearest_zenith: 'Following · closest to zenith',
           selected: 'Following · selected satellite'})[state.follow_mode] : state.manual ? 'Manual control' : 'Mount';
     byId('clock').textContent = state.clock ? `Clock · ${state.clock_source}` : 'Clock needs synchronization';
-    byId('catalog-count').textContent = `${state.orbit_count.toLocaleString()} saved${state.old_orbits ? ' · over 7 days old' : ''}`;
+    const mission = state.settings.mission_filter ?? 'all', operational = state.settings.operational_filter ?? 'all';
+    const filterApplied = mission !== 'all' || operational !== 'all';
+    const count = filterApplied ? `${state.orbit_count.toLocaleString()} of ${state.orbit_total.toLocaleString()} match` :
+        `${state.orbit_count.toLocaleString()} saved`;
+    byId('catalog-count').textContent = count + (state.old_orbits ? ' · over 7 days old' : '');
     byId('catalog').textContent = state.orbit_staged ? 'New orbits ready · apply between targets or when idle' : state.catalog;
+    const updated = byId('catalog-updated');
+    updated.hidden = !state.orbit_downloaded;
+    if (!updated.hidden) {
+        updated.dateTime = state.orbit_downloaded;
+        updated.textContent = `Orbit data saved ${state.orbit_downloaded.slice(0, 16).replace('T', ' ')} UTC`;
+    }
     for (const option of catalogChoice.options) {
         const group = option.value, count = group === 'combined' ? null : state.groups[group];
         const text = catalogNames[group] + (count ? ` · ${count.toLocaleString()}` : '');
         if (option.textContent !== text) option.textContent = text;
-        if (group === 'imported') option.hidden = !count && group !== state.orbit_group;
+        if (group === 'imported' || group === 'historical') option.hidden = !count && group !== state.orbit_group;
     }
     if (catalogChoice.value !== state.orbit_group) catalogChoice.value = state.orbit_group;
     byId('settings').querySelector('[type=submit]').disabled = false;
     document.querySelector('[data-action="use-phone-time"]').disabled = false;
     const active = state.following || !!state.intent || state.centering || state.jogging || state.laser_test;
     catalogChoice.disabled = active || state.orbit_pending;
+    missionFilter.disabled = operationalFilter.disabled = active;
+    missionFilter.value = mission;
+    operationalFilter.value = operational;
+    byId('satellite-filter-note').textContent = filterApplied && !state.orbit_count
+        ? 'No matches here. Try All loaded catalogs or Retired and revived examples.'
+        : state.characteristics_updated ? `GCAT · J. McDowell · ${state.characteristics_updated}` : 'Mission metadata unavailable.';
     for (const button of stops) button.disabled = !state.ready && !active;
     document.querySelector('[data-action="center"]').disabled = !state.ready || active;
     document.querySelector('[data-action="refresh"]').disabled = !state.can_refresh || state.orbit_pending ||
@@ -130,6 +150,13 @@ function render(state) {
             if (fields[name].type === 'checkbox') fields[name].checked = value;
             else if (fields[name].value !== String(value)) fields[name].value = value;
         }
+    }
+    const heading = headingFromHash(location.hash);
+    if (heading !== null) {
+        history.replaceState(history.state, '', location.pathname + location.search);
+        fields.heading.closest('details').open = true;
+        useCompassHeading(heading);
+        fields.heading.scrollIntoView({block: 'center'});
     }
     sky.update(state);
     updateStartButton();
@@ -177,10 +204,11 @@ async function poll() {
                 byId('connection').textContent = 'Connection lost';
                 byId('status').textContent = powerAction === 'shutdown-pi' ?
                     'Pi offline · power it on to reconnect' : 'Waiting for the Pi';
-                document.querySelectorAll('.controls button:not(#lock, #phone-location)').forEach(button => {
+                document.querySelectorAll('.controls button:not(#lock, #phone-location, #mount-compass button)').forEach(button => {
                     button.disabled = true;
                 });
                 catalogChoice.disabled = true;
+                missionFilter.disabled = operationalFilter.disabled = true;
                 for (const button of stops) button.disabled = true;
             }
         }
@@ -216,13 +244,13 @@ byId('unlock').addEventListener('submit', async event => {
     try {
         const state = await request('api/status');
         if (version !== revision) return;
+        showNotice();
         render(state);
         forgetKeys();
         try {
             window[byId('remember').checked ? 'localStorage' : 'sessionStorage'].setItem(keyName, key);
         } catch { /* The current connection still works when storage is disabled. */ }
         byId('key').value = '';
-        showNotice();
     } catch (error) {
         if (version === revision) showNotice(error.message);
     }
@@ -257,6 +285,11 @@ document.querySelectorAll('[data-action]').forEach(button => button.addEventList
 byId('follow-mode').addEventListener('change', updateStartButton);
 byId('show-distance').addEventListener('change', renderTarget);
 catalogChoice.addEventListener('change', () => command('catalog', {group: catalogChoice.value}));
+for (const select of [missionFilter, operationalFilter]) {
+    select.addEventListener('change', () => command('orbit-filters', {
+        mission_filter: missionFilter.value, operational_filter: operationalFilter.value,
+    }));
+}
 aim.addEventListener('submit', event => {
     event.preventDefault();
     command('aim', {azimuth: aim.elements.azimuth.valueAsNumber, elevation: aim.elements.elevation.valueAsNumber});
@@ -310,6 +343,36 @@ if (window.isSecureContext && navigator.geolocation) {
             if (version === revision) showNotice(error.message || 'Phone location unavailable.');
         }, {timeout: 10000, maximumAge: 30000});
     });
+}
+
+function useCompassHeading(heading) {
+    fields.heading.value = heading;
+    edited = true;
+    showNotice('Heading filled in. Tap Save settings to use it.');
+}
+
+const compassDetails = byId('mount-compass');
+const compassPanel = compassDetails.querySelector('.mount-compass');
+if (window.isSecureContext) {
+    const stopCompass = mountCompass(compassPanel, heading => {
+        useCompassHeading(heading);
+        compassDetails.open = false;
+    });
+    const settingsDetails = byId('settings').closest('details');
+    for (const details of [compassDetails, settingsDetails]) {
+        details.addEventListener('toggle', () => { if (!details.open) stopCompass(); });
+    }
+} else {
+    const link = document.createElement('a');
+    const compassUrl = new URL('https://betanumeric.github.io/star_pointer/compass/');
+    const controller = localController(location.origin);
+    if (controller) compassUrl.hash = new URLSearchParams({controller: controller.href});
+    link.href = compassUrl.href;
+    link.referrerPolicy = 'no-referrer';
+    link.textContent = 'Open phone compass';
+    const note = document.createElement('p');
+    note.textContent = 'Requires internet. You can copy the reading back into Mount heading.';
+    compassPanel.append(link, note);
 }
 
 showLocked();

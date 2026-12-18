@@ -50,8 +50,11 @@ class CatalogGroupTests(unittest.TestCase):
         return SatelliteCatalog(self.path, download=provider or Mock(return_value=records()), clock=lambda:self.now)
 
     def test_requested_groups_and_offline_views_are_explicit(self):
-        self.assertEqual(DOWNLOAD_GROUPS, {'visual', 'active', 'stations', 'weather', 'gnss'})
-        self.assertEqual(set(CATALOG_GROUPS)-DOWNLOAD_GROUPS, {'combined', 'imported'})
+        self.assertEqual(DOWNLOAD_GROUPS, {
+            'visual', 'active', 'stations', 'weather', 'gnss', 'last-30-days', 'analyst',
+            'fengyun-1c-debris', 'iridium-33-debris', 'cosmos-2251-debris',
+        })
+        self.assertEqual(set(CATALOG_GROUPS)-DOWNLOAD_GROUPS, {'combined', 'imported', 'historical'})
         c = self.catalog()
         self.assertEqual(c.group, 'visual')
         with self.assertRaises(ValueError):
@@ -104,6 +107,25 @@ class CatalogGroupTests(unittest.TestCase):
         self.now += timedelta(hours=2)
         self.assertTrue(restored.request());finish(restored)
         self.assertEqual(called[-1], 'stations')
+
+    def test_public_analyst_objects_are_cached_and_added_to_the_combined_view(self):
+        baseline = records()
+        analyst = [dict(baseline[0], NORAD_CAT_ID=270440, OBJECT_NAME='UNKNOWN')]
+        provider = Mock(side_effect=[baseline, analyst])
+        catalog = self.catalog(provider)
+        catalog.request()
+        finish(catalog)
+        catalog.select_group('analyst')
+        self.assertFalse(catalog.satellites)
+        self.assertTrue(catalog.request())
+        finish(catalog)
+        self.assertEqual(set(catalog.satellites), {270440})
+        self.assertEqual(catalog.downloaded, self.now)
+        self.assertFalse(catalog.request())
+        catalog.select_group('combined')
+        self.assertEqual(set(catalog.satellites), {25544, 20580, 270440})
+        self.assertEqual(self.catalog(provider).group_counts['analyst'], 1)
+        self.assertEqual([call.args for call in provider.call_args_list], [('visual',), ('analyst',)])
 
     def test_combined_catalog_deduplicates_newest_epoch_and_preserves_sources(self):
         old = records()

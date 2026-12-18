@@ -24,6 +24,7 @@ from centering import Centering
 from controller import ACCELERATION, LIMITS, Controller, validate_target
 from pi_aircraft import PiAircraft
 from pi_web import serve
+from satellite_characteristics import DATA, MISSIONS, OPERATIONAL_FILTERS, SatelliteCharacteristics
 from satellite_positions import PositionWorker
 from satellite_tracking import GAP_WAIT_SECONDS, MAX_SNAPSHOT_AGE, TRACKING_MODES, GapSearch, Tracker, rank_candidates
 from satellites import CATALOG_GROUPS, DOWNLOAD_GROUPS, ORBIT_AGE_NOTICE, SatelliteCatalog
@@ -50,7 +51,8 @@ POWER_COMMANDS = {
 }
 DEFAULTS = dict(latitude=53.073635, longitude=8.806422, heading=90, clockwise=False,
                 speed=60, pan=0, tilt=0, auto_follow=False, auto_reconnect=False, brightness=20,
-                catalog_group='active', auto_refresh=True, gap_wait=GAP_WAIT_SECONDS,
+                catalog_group='active', mission_filter='all', operational_filter='all',
+                auto_refresh=True, gap_wait=GAP_WAIT_SECONDS,
                 aircraft_range=100, aircraft_guard=False, guard_radius=5)
 
 
@@ -108,6 +110,8 @@ def validated_settings(values):
             raise ValueError('Switch settings must be on or off.')
     if not isinstance(settings['catalog_group'], str) or settings['catalog_group'] not in CATALOG_GROUPS:
         raise ValueError('Unknown satellite catalog.')
+    if settings['mission_filter'] not in MISSIONS or settings['operational_filter'] not in OPERATIONAL_FILTERS:
+        raise ValueError('Choose a listed satellite mission and status filter.')
     for name, low, high, label in (('gap_wait', 0, 60, 'Gap wait (seconds)'),
                                     ('aircraft_range', 10, 250, 'Aircraft range (km)'),
                                     ('guard_radius', .5, 30, 'Aircraft exclusion radius (degrees)')):
@@ -150,12 +154,13 @@ class PhoneClock:
 
 
 class PointerService:
-    def __init__(self, catalog, settings_file, port, demo, clock):
+    def __init__(self, catalog, settings_file, port, demo, clock, characteristics=None):
         self.catalog, self.settings_file, self.port, self.demo, self.clock = catalog, settings_file, port, demo, clock
         saved = json.loads(settings_file.read_text()) if settings_file.exists() else {}
         self.settings = validated_settings({**DEFAULTS, **saved})
         if catalog.group != self.settings['catalog_group']:
             catalog.select_group(self.settings['catalog_group'], persist=False)
+        self.characteristics = characteristics if characteristics is not None else SatelliteCharacteristics()
         self.controller = Controller(serial_event)
         self.controller.before_move = self.before_move
         self.tracker = Tracker(self.controller, gap_search=GapSearch())
@@ -186,7 +191,18 @@ class PointerService:
         self.orbit_view = (None, None)
         self.orbit_sequence = 0
         self.orbit_prefix = secrets.token_urlsafe(6)
+        self.rebuild_orbit_view()
         self.publish()
+
+    def rebuild_orbit_view(self):
+        mission, operational = self.settings['mission_filter'], self.settings['operational_filter']
+        self.satellites, records = self.catalog.satellites, self.catalog.records
+        if (mission, operational) != ('all', 'all'):
+            self.satellites = {norad: satellite for norad, satellite in self.satellites.items()
+                               if self.characteristics.matches(norad, mission, operational)}
+            records = [row for row in records if int(row['NORAD_CAT_ID']) in self.satellites]
+        self.orbit_sequence += 1
+        self.orbit_view = f'{self.orbit_prefix}-{self.orbit_sequence}', records
 
     def alignment(self):
         return Alignment(self.settings['heading'], self.settings['clockwise'])
@@ -213,9 +229,13 @@ class PointerService:
     def save_settings(self, settings):
         self.write_settings(settings)
         changed_catalog = settings['catalog_group'] != self.catalog.group
+        changed_filters = any(settings[name] != self.settings[name]
+                              for name in ('mission_filter', 'operational_filter'))
         self.settings = settings
         if changed_catalog:
             self.catalog.select_group(settings['catalog_group'], persist=False)
+        if changed_catalog or changed_filters:
+            self.rebuild_orbit_view()
         self.clear_positions()
         self.next_refresh = 0
         self.guard_reason, self.guard_until, self.next_guard = '', 0., 0.
@@ -394,6 +414,11 @@ class PointerService:
                 self.save_settings({**self.settings, 'catalog_group': group})
             if not self.catalog.satellites and group in DOWNLOAD_GROUPS and not self.demo and self.clock.now():
                 self.catalog.request()
+        elif action == 'orbit-filters':
+            if self.busy():
+                raise ValueError('Stop motion before changing satellite filters.')
+            filters = {name: data[name] for name in ('mission_filter', 'operational_filter') if name in data}
+            self.save_settings(validated_settings({**self.settings, **filters}))
         elif action == 'use-phone-time':
             # Validate before interrupting an active session.
             if not isinstance(data.get('utc'), str):
@@ -429,13 +454,15 @@ class PointerService:
                 mode, selected = data.get('mode', 'nearest_distance'), data.get('norad')
                 if mode not in TRACKING_MODES:
                     raise ValueError('Choose a satellite tracking mode.')
-                if mode == 'selected' and (type(selected) is not int or selected not in self.catalog.satellites):
-                    raise ValueError('Choose a satellite from the current catalog.')
+                if not self.satellites:
+                    raise ValueError('Load a catalog or clear the filters before starting.')
+                if mode == 'selected' and (type(selected) is not int or selected not in self.satellites):
+                    raise ValueError('Choose a satellite that matches the current catalog and filters.')
             if action == 'aim':
                 self.aim_direction = sky_to_mount(data.get('azimuth'), data.get('elevation'), self.alignment(),
                                                   preferred_pan=c.state.pan)
             if c.state.mode == 'PAUSED':
-                if action == 'start' and (not self.catalog.satellites or self.clock.now() is None):
+                if action == 'start' and self.clock.now() is None:
                     raise ValueError('Wait for the clock and current orbit data before resuming.')
                 c.resume()
             if action == 'start':
@@ -468,6 +495,7 @@ class PointerService:
                            and state is not None and state.mode == 'HOLD'
                            and not state.laser_requested and not self.controller.pending)
         if (idle or between_targets) and self.catalog.poll():
+            self.rebuild_orbit_view()
             self.clear_positions()
         result = self.positions.poll()
         if (result is not None and result.key == (self.revision, self.follow_mode)
@@ -486,7 +514,7 @@ class PointerService:
             self.catalog.request(automatic=True)
 
     def sample_catalog(self, now, stamp):
-        satellites = self.catalog.satellites
+        satellites = self.satellites
         location = self.settings['latitude'], self.settings['longitude']
         key = (self.revision,)
         candidates = satellites.values()
@@ -514,6 +542,10 @@ class PointerService:
 
     def update_motion(self, now):
         c = self.controller
+        if self.intent == 'follow' and self.catalog.satellites and not self.satellites:
+            self.message = 'No satellites match the current filters.'
+            self.stop(self.message)
+            return
         if not c.ready or c.state is None:
             if (self.arming or self.tracker.active or self.centering.active or self.manual_enabled
                     or self.test_until or (self.intent and not self.reconnecting and c.recovery_deadline is not None)):
@@ -553,11 +585,11 @@ class PointerService:
             return
         if self.intent:
             if self.intent == 'follow':
-                if now is None or not self.catalog.satellites or self.catalog.cache_write_pending:
+                if now is None or not self.satellites or self.catalog.cache_write_pending:
                     return
                 if self.follow_mode == 'selected':
-                    if self.selected not in self.catalog.satellites:
-                        self.message = 'Selected satellite is no longer in this catalog.'
+                    if self.selected not in self.satellites:
+                        self.message = 'Selected satellite no longer matches the catalog and filters.'
                         self.stop(self.message)
                         return
                 elif self.sample_time is None or abs((now - self.sample_time).total_seconds()) > MAX_SNAPSHOT_AGE:
@@ -590,7 +622,7 @@ class PointerService:
                 self.tracker.start(self.follow_mode, self.selected)
                 self.message = ''
                 LOG.info('Tracking started [mode=%s catalog=%s objects=%d]',
-                         self.follow_mode, self.catalog.group, len(self.catalog.satellites))
+                         self.follow_mode, self.catalog.group, len(self.satellites))
             self.intent, self.arming = None, False
             self.reconnecting = False
         if c.laser_pwm and c.state.laser_duty != self.settings['brightness']:
@@ -604,12 +636,12 @@ class PointerService:
                 self.message = 'Tracking ended: clock unavailable.'
                 self.stop(self.message)
                 return
-            self.tracker.tick(satellites=self.catalog.satellites, positions=self.rows, positions_time=self.sample_time,
+            self.tracker.tick(satellites=self.satellites, positions=self.rows, positions_time=self.sample_time,
                               latitude=self.settings['latitude'], longitude=self.settings['longitude'], moment=now,
                               alignment=self.alignment(), speed=self.settings['speed'],
                               gap_wait_seconds=self.settings['gap_wait'],
                               candidate_order=self.candidate_order,
-                              keep_target_on_delay=len(self.catalog.satellites) > LARGE_CATALOG)
+                              keep_target_on_delay=len(self.satellites) > LARGE_CATALOG)
             if not self.tracker.active:
                 self.message = self.tracker.status
                 self.stop(self.message)
@@ -617,7 +649,7 @@ class PointerService:
     def publish(self):
         c = self.controller
         state = c.state if c.ready else None
-        target = self.catalog.satellites.get(self.tracker.target_id)
+        target = self.satellites.get(self.tracker.target_id)
         now = self.clock.now()
         distance = element_age = None
         if target and now:
@@ -626,9 +658,6 @@ class PointerService:
                 distance = round(target.position(self.settings['latitude'], self.settings['longitude'], now)[2])
             except ValueError:
                 pass
-        if self.orbit_view[1] is not self.catalog.records:
-            self.orbit_sequence += 1
-            self.orbit_view = f'{self.orbit_prefix}-{self.orbit_sequence}', self.catalog.records
         alignment = self.alignment()
         mount = motion = None
         if state and state.mode in {'HOLD', 'MOVING'}:
@@ -652,12 +681,14 @@ class PointerService:
                            distance_km=distance, target_element_age_days=element_age,
                            clock=now.isoformat(timespec='milliseconds') if now else None,
                            clock_source='Phone' if self.clock.phone_time else 'System' if now else None,
-                           orbit_count=len(self.catalog.satellites),
+                           orbit_count=len(self.satellites), orbit_total=len(self.catalog.satellites),
+                           characteristics_updated=self.characteristics.updated,
                            catalog=self.catalog.message + (' Could not save orbit cache.' if self.catalog.cache_write_failed else ''),
                            orbit_version=self.orbit_view[0], orbit_group=self.catalog.group,
+                           orbit_downloaded=self.catalog.downloaded.isoformat() if self.catalog.downloaded else None,
                            orbit_pending=self.catalog.pending, orbit_staged=not self.catalog.results.empty(),
                            groups=self.catalog.group_counts,
-                           can_refresh=self.catalog.group != 'imported',
+                           can_refresh=self.catalog.group in DOWNLOAD_GROUPS or self.catalog.group == 'combined',
                            aircraft_guard_status=self.guard_reason if self.settings['aircraft_guard'] else '',
                            old_orbits=bool(now and self.catalog.downloaded and
                                            now - self.catalog.downloaded > ORBIT_AGE_NOTICE),
@@ -793,7 +824,8 @@ def run_server(args, folder, key):
     startup_allowed = startup_follow_allowed(args.startup_marker)
     clock = PhoneClock(trusted=args.demo)
     catalog = SatelliteCatalog(folder / '.satellites.json', clock=lambda: clock.now() or datetime.now(UTC),
-                               defer_models=True, background_saves=True)
+                               defer_models=True, background_saves=True,
+                               bundled={'historical': json.loads((DATA / 'historical-orbits.json').read_text(encoding='utf-8'))})
     pointer = PointerService(catalog, folder / '.pi-controller.json', args.serial, args.demo, clock)
     pointer.system_controls = args.startup_marker is not None and not args.demo
     if not startup_allowed:

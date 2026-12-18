@@ -86,7 +86,10 @@ export class SkyMap {
     }
 
     update(state) {
-        if (this.state && state.orbit_group !== this.state.orbit_group && this.selection?.kind === 'satellite')
+        if (this.state && this.selection?.kind === 'satellite' &&
+                (state.orbit_group !== this.state.orbit_group ||
+                 state.settings.mission_filter !== this.state.settings.mission_filter ||
+                 state.settings.operational_filter !== this.state.settings.operational_filter))
             this.choose(null);
         this.state = state;
         this.connected = true;

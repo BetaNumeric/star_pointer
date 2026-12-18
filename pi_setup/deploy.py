@@ -15,8 +15,9 @@ RUNTIME_FILES = (
     'aircraft.py', 'aircraft_avoidance.py', 'aircraft_prediction.py', 'astronomy.py',
     'centering.py', 'controller.py', 'data/stars.csv', 'pi_aircraft.py', 'pi_controller.py',
     'pi_setup/enable-power-controls.sh',
-    'pi_setup/README.md', 'pi_web.py', 'satellite_positions.py', 'satellite_tracking.py',
+    'pi_setup/README.md', 'pi_web.py', 'satellite_characteristics.py', 'satellite_positions.py', 'satellite_tracking.py',
     'satellites.py', 'simulator.py', 'sky_geometry.py', 'stellar_sky.py', UNIT,
+    'data/satellite-characteristics.json', 'data/historical-orbits.json',
 )
 
 

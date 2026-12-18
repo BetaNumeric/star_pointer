@@ -22,6 +22,39 @@ Manual and automatic refresh can download while following, using the
 two-hour interval per set. New elements are applied when the mount is idle
 or safely waiting between targets. The tracked target shows the age of its
 element epoch. Older cached orbits remain available offline.
+
+**Recent launches** covers CelesTrak's last 30 days of launches.
+**Public analyst objects** covers publicly released analyst orbits, including
+objects with provisional or unknown identities. The **Tracked debris** groups
+cover the Fengyun 1C, Iridium 33, and Cosmos 2251 families. Selecting a source
+for the first time downloads its current elements. The catalog displays when
+that copy was saved. **All loaded catalogs** includes the objects from these
+sources once they have been loaded, keeping the newest saved elements for
+each NORAD number. The map and tracking calculate current positions from the
+saved elements. [CelesTrak public GP groups](https://celestrak.org/NORAD/elements/)
+
+Open **Satellite filters** to narrow both the sky map and the tracking
+candidates. Mission and status filters can be combined. Stop tracking before
+changing them. Use **All loaded catalogs** to search across the saved orbit
+sets, or **Retired and revived examples** for a small bundled set outside the
+usual active catalog. Filters require a usable orbit already in the selected
+catalog.
+
+- Mission data comes from [GCAT by Jonathan McDowell](https://planet4589.org/space/gcat/)
+  (CC BY 4.0). Earth observation includes imaging and Earth science.
+  Surveillance includes listed signals intelligence, early warning, and
+  defence imaging. Unknown or unlisted means missing or uncertain purpose
+  data in the available metadata.
+- **Regular operations ended** uses GCAT's end-of-operations records. The
+  narrower **Documented decommissioning** set includes
+  [NOAA-15, NOAA-18 and NOAA-19](https://www.nesdis.noaa.gov/news/legacy-orbit-noaa-decommissions-the-poes-satellite-constellation).
+- **Zombie / revived** includes GCAT's zombie flag and
+  [AO-7's documented return to service](https://www.amsat.org/november-14-is-ao-7s-40th-anniversary-w7o-special-events-station/).
+  These records describe past activity. They give no current signal reading.
+
+The metadata date appears next to the filters. To rebuild the bundled lookup,
+download [psatcat.tsv and psatcat100k.tsv](https://planet4589.org/space/gcat/tsv/cat/)
+and pass their paths to `python tools/build_satellite_characteristics.py`.
 Large sets are ready to browse before the Pi initializes all of their tracking
 models. The first automatic follow in such a set may take a little longer.
 After that, the Pi periodically checks the full set and refreshes the nearby
@@ -88,6 +121,17 @@ restarts. Clear the checkbox to keep it for the current browser session.
 Use the same address each time, since each hostname or IP address has separate
 browser storage. `http://pizero.local:8000/` can keep the same address on home
 Wi-Fi and the Pi hotspot when your phone supports local hostname discovery.
+
+Open **Settings → Phone compass** to measure the mount heading. With the
+mount centered, hold the phone flat with its top edge facing the direction
+of positive tilt at pan 0°. Keep the phone clear of motors and steel.
+Tap **Enable compass** and allow Motion & Orientation access if prompted.
+For true north, enter your local magnetic declination, with east positive.
+**Use heading** fills the field. Review it and tap **Save settings** to apply.
+On the Pi's HTTP address, **Open phone compass** opens an HTTPS page that
+needs internet access. You can return with the reading or copy it into the
+controller if your installed app opens a separate browser.
+
 Let the Pi
 start its service and use the panel to start following, center, stop, or change
 settings. **Forget this phone** clears the saved key. **Stop** ends

@@ -13,6 +13,7 @@ from aircraft import Aircraft, AircraftResult
 from astronomy import UTC
 from controller import PROTOCOL, State
 from pi_controller import PhoneClock, PointerService, startup_follow_allowed
+from satellite_characteristics import SatelliteCharacteristics
 from satellite_positions import PositionSnapshot, PositionWorker
 from satellites import SatelliteCatalog, import_records, parse_catalog
 
@@ -44,6 +45,43 @@ class PiFeatureTests(unittest.TestCase):
         loaded.tracker.active = True
         with self.assertRaisesRegex(ValueError, 'stop motion'):
             loaded.command('catalog', {'group': 'visual'})
+
+    def test_filters_share_the_same_subset_for_map_and_tracking(self):
+        p = self.pointer
+        matching, excluded = tuple(p.catalog.satellites)[:2]
+        p.characteristics.updated = '2026-12-17'
+        p.characteristics.records = {
+            matching: {'known_purpose': True, 'missions': ['weather'], 'ended': True},
+            excluded: {'known_purpose': True, 'missions': ['weather']},
+        }
+        version = p.orbit_view[0]
+        p.command('orbit-filters', {'mission_filter': 'weather', 'operational_filter': 'ended'})
+        p.publish()
+        self.assertNotEqual(p.orbit_view[0], version)
+        self.assertEqual(p.status['orbit_count'], 1)
+        self.assertEqual(tuple(p.satellites), (matching,))
+        self.assertEqual([int(row['NORAD_CAT_ID']) for row in p.orbit_view[1]], [matching])
+        self.assertEqual(len(p.catalog.satellites), p.status['orbit_total'])
+        p.controller.ready = True
+        p.controller.state = State('OFF', 0, 0, 0, 0, 1500, 1470, 'NONE')
+        with self.assertRaisesRegex(ValueError, 'matches'):
+            p.command('start', {'mode': 'selected', 'norad': excluded})
+        p.positions.request = Mock()
+        p.sample_catalog(self.clock.now(), 10)
+        self.assertEqual([sat.norad for sat in p.positions.request.call_args.args[1]], [matching])
+        p.command('start', {'mode': 'selected', 'norad': matching})
+        with self.assertRaisesRegex(ValueError, 'Stop motion'):
+            p.command('orbit-filters', {'mission_filter': 'all'})
+
+    def test_reported_mission_and_documented_status_are_independent(self):
+        metadata = SatelliteCharacteristics()
+        self.assertTrue(metadata.matches(25338, 'weather', 'decommissioned'))
+        self.assertFalse(metadata.matches(25338, 'navigation', 'decommissioned'))
+        self.assertTrue(metadata.matches(1002, 'communications', 'zombie'))
+        self.assertTrue(metadata.matches(7530, 'communications', 'zombie'))
+        self.assertFalse(metadata.matches(7530, 'all', 'decommissioned'))
+        self.assertFalse(metadata.matches(7530, 'unknown', 'all'))
+        self.assertTrue(metadata.matches(123456789, 'unknown', 'all'))
 
     def test_only_first_service_start_in_a_boot_can_follow_automatically(self):
         marker = self.pointer.settings_file.with_suffix('.started')

@@ -10,6 +10,7 @@
     <link rel="apple-touch-icon" href="icons/app-192.png">
     <link rel="stylesheet" href="starter.css">
     <link rel="stylesheet" href="controller.css">
+    <link rel="stylesheet" href="compass.css">
     <script type="module" src="controller.js"></script>
 </head>
 <body>
@@ -122,12 +123,46 @@
                     <option value="stations">Space stations</option>
                     <option value="weather">Weather satellites</option>
                     <option value="gnss">Navigation satellites</option>
+                    <option value="last-30-days">Recent launches</option>
+                    <option value="analyst">Public analyst objects</option>
+                    <optgroup label="Tracked debris">
+                        <option value="fengyun-1c-debris">Fengyun 1C debris</option>
+                        <option value="iridium-33-debris">Iridium 33 debris</option>
+                        <option value="cosmos-2251-debris">Cosmos 2251 debris</option>
+                    </optgroup>
+                    <option value="historical" hidden>Retired and revived examples</option>
                     <option value="combined">All loaded catalogs</option>
                     <option value="imported" hidden>Imported orbit file</option>
                 </select>
             </label>
             <div><p id="catalog-count">No saved orbits</p><button type="button" data-action="refresh">Refresh</button></div>
             <p id="catalog"></p>
+            <time id="catalog-updated" class="muted" hidden></time>
+            <details class="layers">
+                <summary>Satellite filters</summary>
+                <div class="fields">
+                    <label>Mission
+                        <select id="mission-filter">
+                            <option value="all">Any mission</option>
+                            <option value="navigation">Navigation</option>
+                            <option value="weather">Weather</option>
+                            <option value="communications">Communications</option>
+                            <option value="observation">Earth observation</option>
+                            <option value="surveillance">Surveillance / intelligence</option>
+                            <option value="unknown">Unknown or unlisted</option>
+                        </select>
+                    </label>
+                    <label>Status
+                        <select id="operational-filter">
+                            <option value="all">Any status</option>
+                            <option value="ended">Regular operations ended</option>
+                            <option value="decommissioned">Documented decommissioning</option>
+                            <option value="zombie">Zombie / revived</option>
+                        </select>
+                    </label>
+                </div>
+                <p id="satellite-filter-note" class="muted"></p>
+            </details>
         </section>
         <details class="card settings-section">
             <summary>Aim by direction</summary>
@@ -145,6 +180,10 @@
                 <button id="phone-location" class="wide" type="button" hidden>Use phone location</button>
                 <label>Mount heading ° <input name="heading" type="number" min="0" max="360" step="any" required></label>
                 <label>Tracking speed °/s <input name="speed" type="number" min="0.5" max="120" step="any" required></label>
+                <details id="mount-compass" class="wide">
+                    <summary>Phone compass</summary>
+                    <div class="mount-compass"></div>
+                </details>
                 <label>Start pan ° <input name="pan" type="number" min="-134" max="134" step="any" required></label>
                 <label>Start tilt ° <input name="tilt" type="number" min="-85" max="82" step="any" required></label>
                 <label>Wait across gaps (s) <input name="gap_wait" type="number" min="0" max="60" step="any" required></label>

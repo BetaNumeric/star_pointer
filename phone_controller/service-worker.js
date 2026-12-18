@@ -2,7 +2,8 @@ const cacheName = 'star-pointer-shell-__CONTROLLER_VERSION__';
 const assets = ['/', '/index.html', '/starter.css', '/controller.css', '/controller.js',
     '/manifest.json', '/icons/app-192.png', '/icons/app-512.png',
     '/sky.mjs', '/satellite.min.js', '/visualizer/model.mjs', '/visualizer/stars.mjs', '/sky-stars.json',
-    '/orbits.mjs', '/orbit-worker.mjs', '/aircraft-layer.mjs', '/mount-path.mjs', '/manual-pad.mjs'];
+    '/orbits.mjs', '/orbit-worker.mjs', '/aircraft-layer.mjs', '/mount-path.mjs', '/manual-pad.mjs',
+    '/compass.mjs', '/compass.css'];
 
 self.addEventListener('install', event => {
     event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));

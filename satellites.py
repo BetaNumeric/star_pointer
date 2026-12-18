@@ -24,10 +24,17 @@ CATALOG_GROUPS = {
     "stations": "Space stations",
     "weather": "Weather satellites",
     "gnss": "Navigation satellites",
+    "last-30-days": "Recent launches",
+    "analyst": "Public analyst objects",
+    "fengyun-1c-debris": "Fengyun 1C debris",
+    "iridium-33-debris": "Iridium 33 debris",
+    "cosmos-2251-debris": "Cosmos 2251 debris",
+    "historical": "Retired and revived examples",
     "combined": "All loaded catalogs",
     "imported": "Imported orbit file",
 }
-DOWNLOAD_GROUPS = frozenset(("visual", "active", "stations", "weather", "gnss"))
+DOWNLOAD_GROUPS = frozenset(("visual", "active", "stations", "weather", "gnss", "last-30-days", "analyst",
+                             "fengyun-1c-debris", "iridium-33-debris", "cosmos-2251-debris"))
 MAX_CATALOG_RECORDS = 100_000
 MAX_CATALOG_BYTES = 64_000_000
 MAX_CACHE_BYTES = MAX_CATALOG_BYTES*2
@@ -349,7 +356,7 @@ class _CatalogWriter:
 class SatelliteCatalog:
     """Offline-selectable catalogs with per-source download limits and one cache."""
     def __init__(self, path=CACHE, download=None, clock=lambda: datetime.now(UTC), *,
-                 defer_models=False, background_saves=False):
+                 defer_models=False, background_saves=False, bundled=None):
         self.path, self.download, self.clock = Path(path), download or download_records, clock
         self.defer_models = defer_models
         self._writer = _CatalogWriter(self.path) if background_saves else None
@@ -376,7 +383,7 @@ class SatelliteCatalog:
             if not isinstance(groups, dict):
                 raise ValueError()
             for group, saved in groups.items():
-                if group not in DOWNLOAD_GROUPS and group != "imported":
+                if group not in CATALOG_GROUPS or group == "combined":
                     continue
                 try:
                     self._entries[group] = self._read_entry(saved, defer_models=self.defer_models)
@@ -386,6 +393,9 @@ class SatelliteCatalog:
             self.group = selected if selected in CATALOG_GROUPS else "visual"
         except (OSError, ValueError, TypeError, KeyError):
             pass
+        if bundled:
+            for group, saved in bundled.items():
+                self._entries[group] = self._read_entry(saved, defer_models=self.defer_models)
         self._activate(self.group)
 
     @staticmethod
@@ -489,7 +499,8 @@ class SatelliteCatalog:
                 sources = (self.group,)
             else:
                 if not automatic:
-                    self.message = 'Use Import to load an orbit file into this catalog.'
+                    self.message = ('Use Import to load an orbit file into this catalog.' if self.group == 'imported'
+                                    else 'This example catalog is bundled with the controller.')
                 return False
             now = self.clock()
             sources = tuple(group for group in sources if self._entries[group].attempted is None
