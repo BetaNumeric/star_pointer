@@ -1,4 +1,4 @@
-"""Assemble the static visualizer for GitHub Pages."""
+"""Assemble the static visualizer and compass for GitHub Pages."""
 import argparse
 from datetime import datetime
 import json
@@ -26,6 +26,8 @@ def main():
         'visualizer/vendor/three.core.min.js', 'visualizer/vendor/THREE-LICENSE.txt',
         'phone_controller/orbits.mjs', 'phone_controller/vendor/satellite.min.js',
         'phone_controller/vendor/SATELLITE-LICENSE.md',
+        'phone_controller/compass.css', 'phone_controller/compass.mjs',
+        'compass/index.html', 'compass/compass-page.mjs',
     )}
     stars = Path('visualizer/data/demo-stars.json')
     generated = {Path('index.html'), Path('visualizer/index.html'), stars}

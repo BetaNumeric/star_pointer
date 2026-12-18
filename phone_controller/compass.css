@@ -1,0 +1,59 @@
+.mount-compass {
+    display: grid;
+    justify-items: center;
+    gap: .6rem;
+    padding: .8rem 0;
+    color: var(--muted, #b2c2d6);
+    text-align: center;
+    font-size: .9rem;
+}
+.mount-compass p { margin: 0; max-width: 32ch; }
+.mount-compass a { color: var(--accent, #a4e7c7); }
+.compass-face {
+    position: relative;
+    width: 7.5rem;
+    aspect-ratio: 1;
+    border: 1px solid var(--border, #2e3c4d);
+    border-radius: 50%;
+    background: #0c121c;
+    font-size: .78rem;
+}
+.compass-face span { position: absolute; }
+.compass-face span:nth-child(1) { top: .35rem; left: 50%; transform: translateX(-50%); }
+.compass-face span:nth-child(2) { right: .45rem; top: 50%; transform: translateY(-50%); }
+.compass-face span:nth-child(3) { bottom: .35rem; left: 50%; transform: translateX(-50%); }
+.compass-face span:nth-child(4) { left: .45rem; top: 50%; transform: translateY(-50%); }
+.compass-face b {
+    position: absolute;
+    inset: 20% 43%;
+    background: linear-gradient(var(--accent, #a4e7c7) 50%, #53667c 50%);
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.compass-reading {
+    color: var(--accent, #a4e7c7);
+    font-size: 1.65rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+.compass-note { font-size: .8rem; }
+.compass-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; }
+
+.compass-page {
+    color-scheme: dark;
+    background: #0c121c;
+    color: #eef4fa;
+    font: 1rem/1.4 system-ui, sans-serif;
+}
+.compass-page main { margin: 1.25rem auto; max-width: 28rem; text-align: center; padding: 0 .75rem; }
+.compass-page h1 { margin: 0; font-size: 1.3rem; }
+.compass-page input, .compass-page button {
+    font: inherit;
+    color: inherit;
+    border: 1px solid #53667c;
+    border-radius: .65rem;
+    background: #202c3b;
+    padding: .55rem .65rem;
+}
+.compass-page input { display: block; width: 6rem; margin: .25rem auto 0; font-size: 1rem; text-align: center; }
+.compass-page button { min-height: 44px; cursor: pointer; }
+.compass-page button:disabled { opacity: .48; cursor: default; }
