@@ -29,18 +29,20 @@ export function headingFromHash(hash) {
     return Number(value) < 360 ? Number(value) : null;
 }
 
-export function mountCompass(root, useHeading, {buttonLabel = 'Use heading', copy = false} = {}) {
+export function mountCompass(root, useHeading, {buttonLabel = 'Use heading', copy = false, locate} = {}) {
+    const compact = Boolean(locate);
     root.innerHTML = `
-        <p>Hold the phone flat. Point its top edge toward the side the mount tilts toward with positive tilt at pan 0°.</p>
+        ${compact ? '' : '<p>Hold the phone flat. Point its top edge toward the side the mount tilts toward with positive tilt at pan 0°.</p>'}
         <div class="compass-face" aria-hidden="true">
-            <span>N</span><span>E</span><span>S</span><span>W</span><b hidden></b>
+            ${compact ? '' : '<span>N</span><span>E</span><span>S</span><span>W</span>'}<b hidden></b>
         </div>
         <div class="compass-reading" data-reading>—°</div>
-        <p class="compass-status" role="status">Tap Enable compass to start.</p>
-        <label>Magnetic declination ° <input type="number" step="any" placeholder="0"></label>
-        <p class="compass-note">Enter local declination for true north. East is positive.</p>
+        <p class="compass-status" role="status">${compact ? 'Hold phone flat' : 'Tap Enable compass to start.'}</p>
+        ${compact ? '' : `<label>Magnetic declination ° <input type="number" step="any" placeholder="0"></label>
+        <p class="compass-note">Enter local declination for true north. East is positive.</p>`}
         <div class="compass-actions">
             <button type="button" data-enable>Enable compass</button>
+            ${compact ? '<button type="button" data-locate>Use location</button>' : ''}
             <button type="button" data-use disabled></button>
             <button type="button" data-copy hidden disabled>Copy heading</button>
         </div>`;
@@ -51,21 +53,26 @@ export function mountCompass(root, useHeading, {buttonLabel = 'Use heading', cop
     const enable = root.querySelector('[data-enable]');
     const use = root.querySelector('[data-use]');
     const copyButton = root.querySelector('[data-copy]');
+    const locationButton = root.querySelector('[data-locate]');
     use.textContent = buttonLabel;
     use.hidden = !useHeading;
     copyButton.hidden = !copy;
     let raw = null, heading = null, timer, session = 0;
+    let localDeclination = null, locationStatus = '';
 
     function display() {
-        const declination = correction.value === '' && !correction.validity.badInput ? 0 : correction.valueAsNumber;
+        const declination = compact ? localDeclination ?? 0 :
+            correction.value === '' && !correction.validity.badInput ? 0 : correction.valueAsNumber;
         const valid = Number.isFinite(declination) && Math.abs(declination) <= 180;
         heading = raw === null || !valid ? null : wrap(Math.round(raw + declination));
         const label = heading === null ? '—°' : `${heading}°`;
         if (reading.textContent !== label) reading.textContent = label;
         use.disabled = copyButton.disabled = heading === null;
         needle.hidden = heading === null;
-        if (heading !== null) needle.style.transform = `rotate(${heading}deg)`;
-        const message = !valid ? 'Enter a correction between −180° and 180°.' :
+        needle.style.transform = heading === null ? '' : `rotate(${compact ? -heading : heading}deg)`;
+        const message = compact ? locationStatus || (raw === null ? 'Hold phone flat' :
+            localDeclination === null ? 'Magnetic north' : 'True north') :
+            !valid ? 'Enter a correction between −180° and 180°.' :
             raw === null ? 'Waiting for a compass reading…' : 'Keep the phone clear of motors and steel.';
         if (status.textContent !== message) status.textContent = message;
     }
@@ -79,7 +86,7 @@ export function mountCompass(root, useHeading, {buttonLabel = 'Use heading', cop
         display();
     }
 
-    function stop(message = 'Tap Enable compass to start.') {
+    function stop(message = compact ? 'Hold phone flat' : 'Tap Enable compass to start.') {
         session++;
         clearTimeout(timer);
         window.removeEventListener('deviceorientation', sample);
@@ -122,11 +129,27 @@ export function mountCompass(root, useHeading, {buttonLabel = 'Use heading', cop
         timer = setTimeout(() => stop('No compass reading. Check sensor access and try again.'), 7000);
     });
 
-    correction.addEventListener('input', event => {
+    locationButton?.addEventListener('click', async () => {
+        locationButton.disabled = true;
+        locationStatus = 'Getting location…';
+        display();
+        try {
+            localDeclination = await locate();
+            locationStatus = '';
+            locationButton.hidden = true;
+        } catch (error) {
+            locationStatus = error.message;
+        } finally {
+            locationButton.disabled = false;
+            display();
+        }
+    });
+
+    correction?.addEventListener('input', event => {
         event.stopPropagation();
         if (raw !== null) display();
     });
-    correction.addEventListener('keydown', event => {
+    correction?.addEventListener('keydown', event => {
         if (event.key === 'Enter') event.preventDefault();
     });
     use.addEventListener('click', () => {

@@ -28,6 +28,8 @@ def main():
         'phone_controller/vendor/SATELLITE-LICENSE.md',
         'phone_controller/compass.css', 'phone_controller/compass.mjs',
         'compass/index.html', 'compass/compass-page.mjs',
+        'compass/vendor/magvar.mjs', 'compass/vendor/utils.mjs',
+        'compass/vendor/WMMCOF2025.mjs', 'compass/vendor/LICENSE',
     )}
     stars = Path('visualizer/data/demo-stars.json')
     generated = {Path('index.html'), Path('visualizer/index.html'), stars}
