@@ -40,6 +40,13 @@
                 </div>
             </div>
             <canvas id="sky" aria-label="Local sky, north at top. Use the satellite list to select a target."></canvas>
+            <div class="ghost-orbit" id="ghost-orbit" hidden>
+                <div>
+                    <strong id="ghost-orbit-name"></strong>
+                    <p class="muted" id="ghost-orbit-note" role="status"></p>
+                </div>
+                <button id="clear-ghost" type="button">Clear</button>
+            </div>
             <div class="sky-pick">
                 <div class="sky-stats">
                     <button id="pick-nearest" type="button" disabled><small>Nearest by distance</small><span class="stat-row"><span>—</span><span></span></span></button>
@@ -49,6 +56,24 @@
                 <p id="sky-selection" class="muted">Tap a dot to inspect it.</p>
                 <p id="aircraft-status" class="muted"></p>
             </div>
+            <details id="reentries" class="layers">
+                <summary>Re-entries</summary>
+                <p id="reentry-status" class="muted" role="status"></p>
+                <p id="reentry-inspect-note" class="muted" role="status"></p>
+                <div class="reentry-groups">
+                    <section>
+                        <h3>Published predictions</h3>
+                        <p id="reentry-forecast-note" class="muted"></p>
+                        <ul id="reentry-forecast" class="reentry-list" hidden></ul>
+                        <a href="https://www.space-track.org/documentation" target="_blank" rel="noopener noreferrer">USSPACECOM via Space-Track</a>
+                    </section>
+                    <section>
+                        <h3>Very low orbits</h3>
+                        <p id="reentry-low-note" class="muted"></p>
+                        <ul id="reentry-low" class="reentry-list" hidden></ul>
+                    </section>
+                </div>
+            </details>
             <details id="meteosat" class="layers">
                 <summary>Meteosat rapid scan</summary>
                 <div class="meteosat-info">
@@ -72,6 +97,7 @@
                     <label class="check"><input id="show-tracked-label" type="checkbox" checked> Tracked label</label>
                     <label class="check"><input id="show-distance" type="checkbox" checked> Distance</label>
                     <label class="check"><input id="show-path" type="checkbox" checked> Selected pass</label>
+                    <label class="check"><input id="show-reentries" type="checkbox" checked> Re-entry highlights</label>
                     <label class="check"><input id="show-slew" type="checkbox" checked> Planned mount path</label>
                     <label class="check"><input id="show-aircraft" type="checkbox" checked> Aircraft</label>
                     <label class="check"><input id="show-below-aircraft" type="checkbox" checked> Below horizon</label>
@@ -84,6 +110,8 @@
                 </div>
                 <div class="legend">
                     <span class="legend-sat">Satellite</span><span class="legend-track">Tracked</span>
+                    <span class="legend-prediction">Re-entry forecast</span><span class="legend-low-orbit">Very low orbit</span>
+                    <span class="legend-ghost">Ghost orbit</span>
                     <span class="legend-mount">Mount</span><span class="legend-gap">Outside reach</span>
                     <span class="legend-slew">Planned move</span>
                     <span class="legend-aircraft">Aircraft</span><span class="legend-below">Below horizon</span>
@@ -162,6 +190,7 @@
                             <option value="observation">Earth observation</option>
                             <option value="surveillance">Surveillance / intelligence</option>
                             <option value="unknown">Unknown or unlisted</option>
+                            <option value="observation-surveillance-unknown">Earth observation, surveillance or unknown</option>
                         </select>
                     </label>
                     <label>Status
@@ -172,8 +201,33 @@
                             <option value="zombie">Zombie / revived</option>
                         </select>
                     </label>
+                    <label class="wide">Re-entry view on sky map
+                        <select id="reentry-view">
+                            <option value="all">All satellites</option>
+                            <option value="candidates">Re-entry candidates</option>
+                            <option value="forecast">Published predictions only</option>
+                            <option value="low">Very low orbits only</option>
+                            <option value="ghost">Ghost orbits only</option>
+                        </select>
+                    </label>
                 </div>
                 <p id="satellite-filter-note" class="muted"></p>
+                <details id="reported-decays" class="layers">
+                    <summary>Reported decays · last 60 days</summary>
+                    <label class="follow-mode">Object type
+                        <select id="ghost-type">
+                            <option value="all">Any type</option>
+                            <option value="PAY">Satellites</option>
+                            <option value="R/B">Rocket bodies</option>
+                            <option value="DEB">Debris</option>
+                            <option value="other">Other or unknown</option>
+                        </select>
+                    </label>
+                    <p id="reentry-recent-note" class="muted"></p>
+                    <p class="muted">Select an object to show its ghost orbit.</p>
+                    <ul id="reentry-recent" class="reentry-list" hidden></ul>
+                    <a href="https://celestrak.org/satcat/decayed-with-last.php" target="_blank" rel="noopener noreferrer">CelesTrak decay records</a>
+                </details>
             </details>
         </section>
         <details class="card settings-section">

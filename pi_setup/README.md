@@ -45,6 +45,8 @@ catalog.
   Surveillance includes listed signals intelligence, early warning, and
   defence imaging. Unknown or unlisted means missing or uncertain purpose
   data in the available metadata.
+  **Earth observation, surveillance or unknown** matches any of those
+  three mission categories.
 - **Regular operations ended** uses GCAT's end-of-operations records. The
   narrower **Documented decommissioning** set includes
   [NOAA-15, NOAA-18 and NOAA-19](https://www.nesdis.noaa.gov/news/legacy-orbit-noaa-decommissions-the-poes-satellite-constellation).
@@ -132,6 +134,12 @@ On the Pi's HTTP address, **Open phone compass** opens an HTTPS page that
 needs internet access. You can return with the reading or copy it into the
 controller if your installed app opens a separate browser.
 
+**Settings → Use phone location** fills the latitude and longitude for
+review. Over HTTP, the controller opens the HTTPS location page for browser
+permission and sends the coordinates back in the URL fragment. Tap **Save
+settings** to apply them. The controller confirms a successful save or
+phone clock update.
+
 Open **Meteosat rapid scan** below the sky map to see the latest EUMETView
 infrared scan of Europe. The browser fetches the image over the internet
 and checks for a new frame each minute while the panel is open and visible.
@@ -139,6 +147,31 @@ The timestamp is the published scan time in UTC. The five-minute scan
 cadence and the time it takes a frame to appear are separate.
 **Show Meteosat-11 on sky map** selects it in the current catalog when visible.
 For original SEVIRI data, use the [EUMETSAT Data Store](https://data.eumetsat.int/).
+
+**Re-entries** shows CelesTrak's reported decays from the last 60 days.
+Orange rings flag objects in the selected catalog with an apogee of at most
+250 km and orbital elements within 48 hours. This is an orbital altitude
+filter. Published prediction windows get violet rings. Under **Map layers &
+legend**, **Re-entry highlights** controls both colors.
+Under **Satellite catalog → Satellite filters**, **Re-entry view on sky map**
+offers all satellites, both candidate groups, published predictions only,
+very low orbits only, or ghost orbits only. This controls the satellite
+markers, pass line and picker on the map.
+**Reported decays** in the same section has a filter for satellites, rocket
+bodies, debris and other objects. Select a report to draw its **Ghost orbit** as a dashed blue-gray
+line. The browser models the latest pass above your horizon during the
+24 hours before the available element epoch.
+The map shows the date of the elements and the modeled pass. These paths
+are display overlays. The Pi can use an orbit from its saved catalogs or
+download an archive entry on demand and keep it for repeat viewing.
+
+To enable forecasts, add a private `.space-track.json` in the Pi controller's
+data directory (`~/star_pointer` by default), with `identity` and `password`
+string fields for your Space-Track account. Set its permissions to `600`
+and restart the controller. The Pi checks USSPACECOM's Tracking and Impact
+Prediction reports through [Space-Track](https://www.space-track.org/documentation)
+at most once an hour. CelesTrak checks run at most once per day. The panel
+displays the source dates and keeps the last successful data on the Pi.
 
 Let the Pi
 start its service and use the panel to start following, center, stop, or change

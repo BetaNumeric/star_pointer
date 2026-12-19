@@ -10,11 +10,12 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 from astronomy import UTC
+from reentries import ReentryReports
 from stellar_sky import stellar_sky
 
 
 ROOT = Path(__file__).resolve().parent
-CONTROLLER_VERSION = '1.5.1'
+CONTROLLER_VERSION = '1.5.8'
 ORBIT_FIELDS = ('NORAD_CAT_ID', 'OBJECT_NAME', 'EPOCH', 'MEAN_MOTION', 'ECCENTRICITY', 'INCLINATION',
                 'RA_OF_ASC_NODE', 'ARG_OF_PERICENTER', 'MEAN_ANOMALY', 'MEAN_MOTION_DOT', 'MEAN_MOTION_DDOT', 'BSTAR')
 ASSETS = {
@@ -25,6 +26,7 @@ ASSETS = {
     '/compass.css': ('phone_controller/compass.css', 'text/css'),
     '/compass.mjs': ('phone_controller/compass.mjs', 'text/javascript'),
     '/meteosat.mjs': ('phone_controller/meteosat.mjs', 'text/javascript'),
+    '/reentries.mjs': ('phone_controller/reentries.mjs', 'text/javascript'),
     '/sky.mjs': ('phone_controller/sky.mjs', 'text/javascript'),
     '/mount-path.mjs': ('phone_controller/mount-path.mjs', 'text/javascript'),
     '/manual-pad.mjs': ('phone_controller/manual-pad.mjs', 'text/javascript'),
@@ -75,6 +77,7 @@ def serve(host, port, pointer, key):
                                  'application/json')
     orbit_lock = Lock()
     orbit_payload = (None, b'[]', b'')
+    reentries = ReentryReports(pointer.settings_file.with_name('.reentries.json'))
 
     def encoded_orbits(version, records):
         nonlocal orbit_payload
@@ -140,10 +143,31 @@ def serve(host, port, pointer, key):
             elif path == '/api/aircraft':
                 if self.authenticated():
                     self.send_json(200, pointer.aircraft.view())
+            elif path == '/api/reentries':
+                if self.authenticated():
+                    self.send_json(200, reentries.view())
+            elif path == '/api/reentries/ghost':
+                if self.authenticated():
+                    self.ghost_orbit(parse_qs(url.query).get('id', [''])[0])
             elif path in assets:
                 self.send_bytes(200, *assets[path])
             else:
                 self.send_json(404, {'error': 'Page not found.'})
+
+        def ghost_orbit(self, value):
+            if not value.isascii() or not value.isdigit() or len(value) > 9:
+                self.send_json(400, {'error': 'Choose a cataloged object.'})
+                return
+            try:
+                result = reentries.ghost(int(value), pointer.catalog.saved_orbit)
+            except LookupError as exc:
+                self.send_json(404, {'error': str(exc)})
+            except RuntimeError as exc:
+                self.send_json(503, {'error': str(exc)})
+            except (OSError, ValueError):
+                self.send_json(502, {'error': 'CelesTrak last-orbit data unavailable.'})
+            else:
+                self.send_json(200, result)
 
         def do_POST(self):
             if self.path != '/api/command':

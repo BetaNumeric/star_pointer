@@ -417,6 +417,12 @@ class SatelliteCatalog:
     def group_counts(self):
         return {key: len(entry.satellites) for key, entry in self._entries.items()}
 
+    def saved_orbit(self, norad, through_date):
+        """Find the newest saved elements for an object on or before a UTC date."""
+        matches = (row for entry in tuple(self._entries.values()) for row in entry.records
+                   if int(row['NORAD_CAT_ID']) == norad and row['EPOCH'][:10] <= through_date)
+        return max(matches, key=lambda row: row['EPOCH'], default=None)
+
     @property
     def cache_write_failed(self):
         return bool(self._writer and self._writer.failed)

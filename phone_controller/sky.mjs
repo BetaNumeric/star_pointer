@@ -3,6 +3,7 @@ import {skyDirections} from '../visualizer/stars.mjs';
 import {AircraftLayer} from './aircraft-layer.mjs';
 import {interpolateDirection} from './orbits.mjs';
 import {mountDirection, mountPath} from './mount-path.mjs';
+import {matchesGhost, ReentryLayer} from './reentries.mjs';
 
 const byId = id => document.getElementById(id);
 const circle = 2 * Math.PI;
@@ -15,20 +16,27 @@ const inReach = ({az, el}, coverage) => el >= 90 || coverage.some(([start, span,
     el >= floor && wrap(az - start) <= span);
 const km = new Intl.NumberFormat(undefined, {maximumFractionDigits: 0});
 const checked = name => byId(name).checked;
+const ghostColor = '#94acc8';
+const utcLabel = time => new Date(time).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 
 function rememberLayers() {
-    const fields = [...document.querySelectorAll('.layer-options input')];
+    const fields = [...document.querySelectorAll('.layer-options input, #reentry-view, #ghost-type')];
     try {
         const saved = JSON.parse(localStorage.getItem('star-pointer-layers') || '{}');
         for (const field of fields) {
             if (field.type === 'checkbox' && typeof saved[field.id] === 'boolean') field.checked = saved[field.id];
             if (field.type === 'number' && typeof saved[field.id] === 'number') field.value = saved[field.id];
+            if (field.type === 'select-one') {
+                const value = saved[field.id] ?? (field.id === 'reentry-view' && saved['reentries-only'] ? 'candidates' : 'all');
+                if ([...field.options].some(option => option.value === value)) field.value = value;
+            }
         }
     } catch { /* The current page works without local storage. */ }
     for (const field of fields) field.addEventListener('change', () => {
         try {
             localStorage.setItem('star-pointer-layers', JSON.stringify(Object.fromEntries(fields.map(input =>
-                [input.id, input.type === 'checkbox' ? input.checked : input.valueAsNumber]))));
+                [input.id, input.type === 'checkbox' ? input.checked : input.type === 'number' ?
+                    input.valueAsNumber : input.value]))));
         } catch { /* Storage is optional. */ }
     });
 }
@@ -40,7 +48,17 @@ export class SkyMap {
         this.canvas = byId('sky');
         this.ctx = this.canvas.getContext('2d');
         this.select = byId('satellite-select');
+        this.reentryView = byId('reentry-view');
         this.aircraft = new AircraftLayer(request);
+        this.reentries = new ReentryLayer(request, ({id}) => {
+            const shown = [...this.select.options].some(option => option.value === String(id));
+            byId('reentry-inspect-note').textContent = shown ? '' : 'This object is outside the current sky map view.';
+            if (shown) this.choose({kind: 'satellite', id});
+        }, () => {
+            if (this.selection?.kind === 'satellite' && this.reentries.decayed.has(this.selection.id)) this.choose(null);
+        }, row => this.showGhost(row));
+        this.ghostRequest = 0;
+        byId('clear-ghost').addEventListener('click', () => this.clearGhost());
         this.worker = null;
         try {
             this.worker = new Worker('/orbit-worker.mjs', {type: 'module'});
@@ -61,6 +79,14 @@ export class SkyMap {
         this.nextStarAttempt = 0;
         this.generation = 0;
         rememberLayers();
+        this.reentryView.addEventListener('change', () => {
+            if (this.reentryView.value === 'ghost') byId('reported-decays').open = true;
+            this.updateGhostVisibility();
+        });
+        byId('ghost-type').addEventListener('change', () => {
+            this.reentries.renderHistory();
+            this.updateGhostVisibility();
+        });
         this.canvas.addEventListener('click', event => this.pick(event));
         this.select.addEventListener('change', () => this.choose(this.select.value ?
             {kind: 'satellite', id: Number(this.select.value)} : null));
@@ -92,6 +118,7 @@ export class SkyMap {
                  state.settings.operational_filter !== this.state.settings.operational_filter))
             this.choose(null);
         this.state = state;
+        this.reentries.update();
         this.connected = true;
         this.updateMount(state.mount_motion);
         const now = Date.parse(state.clock);
@@ -101,8 +128,10 @@ export class SkyMap {
             this.observer = observer;
             this.starFrame = null;
             this.resetOrbitFrame();
+            if (this.ghost?.record) this.projectGhost();
         }
         if (state.orbit_version !== this.loadingVersion) {
+            this.reentries.setLowOrbits([]);
             this.loadingVersion = state.orbit_version;
             this.orbitVersion = null;
             this.orbitError = !this.worker;
@@ -184,6 +213,9 @@ export class SkyMap {
         this.slewPreview = null;
         this.worker?.postMessage({type: 'clear'});
         this.aircraft.clear();
+        this.clearGhost();
+        this.reentries.clear();
+        byId('reentries').open = false;
         this.orbitVersion = this.loadingVersion = null;
         this.loadingOrbits = false;
         this.orbitError = !this.worker;
@@ -194,12 +226,17 @@ export class SkyMap {
     }
 
     receiveOrbitFrame(data) {
+        if (data.type === 'ghost') {
+            if (data.request === this.ghost?.request) this.receiveGhost(data);
+            return;
+        }
         if (!this.state || data.version !== this.loadingVersion) return;
         if (data.type === 'error') {
             this.orbitError = true;
             this.framePending = false;
         } else if (data.type === 'loaded') {
             this.orbitVersion = data.version;
+            this.reentries.setLowOrbits(data.lowOrbits || []);
             this.orbitError = false;
             this.nextFrame = 0;
             this.onSelection();
@@ -211,13 +248,71 @@ export class SkyMap {
         }
     }
 
+    async showGhost({id, kind}) {
+        if (!['all', 'ghost'].includes(this.reentryView.value)) {
+            this.reentryView.value = 'ghost';
+            this.reentryView.dispatchEvent(new Event('change'));
+        }
+        if (this.ghost?.id === id && (this.ghost.loading || this.ghost.record)) return;
+        const ghost = {id, kind, loading: true};
+        this.ghost = ghost;
+        this.updateGhostVisibility();
+        byId('ghost-orbit-name').textContent = `Ghost orbit · NORAD ${id}`;
+        byId('ghost-orbit-note').textContent = 'Loading last orbital elements…';
+        try {
+            const result = await this.request(`api/reentries/ghost?id=${id}`, {signal: AbortSignal.timeout(17_000)});
+            if (this.ghost !== ghost) return;
+            Object.assign(ghost, result);
+            byId('ghost-orbit-name').textContent = `Ghost orbit · ${ghost.name || `NORAD ${id}`}`;
+            if (ghost.record) this.projectGhost();
+            else byId('ghost-orbit-note').textContent = `Reported decay ${ghost.date} · No final orbital elements available.`;
+        } catch (error) {
+            if (this.ghost === ghost) byId('ghost-orbit-note').textContent = error.message || 'Last orbit unavailable.';
+        } finally {
+            ghost.loading = false;
+        }
+    }
+
+    projectGhost() {
+        const ghost = this.ghost;
+        ghost.rows = null;
+        if (!this.worker) {
+            byId('ghost-orbit-note').textContent = 'Orbit calculation unavailable.';
+            return;
+        }
+        ghost.request = ++this.ghostRequest;
+        byId('ghost-orbit-note').textContent = 'Calculating a historical pass…';
+        this.worker.postMessage({type: 'ghost', request: ghost.request, record: ghost.record, observer: this.observer});
+    }
+
+    receiveGhost({epoch, rows}) {
+        const ghost = this.ghost;
+        ghost.rows = rows;
+        const elements = ghost.from_cache ? 'Saved elements' : 'Final elements';
+        const history = epoch ? `${elements} ${utcLabel(epoch)} · Reported decay ${ghost.date}` : `Reported decay ${ghost.date}`;
+        const detail = rows.length ? `Modeled pass ${utcLabel(rows[0].at)}` : epoch ?
+            'No pass above your horizon in the 24 hours before the last elements.' : 'The archived orbit could not be calculated.';
+        byId('ghost-orbit-note').textContent = `${history} · ${detail}`;
+    }
+
+    clearGhost() {
+        this.ghost = null;
+        this.updateGhostVisibility();
+    }
+
+    updateGhostVisibility() {
+        const show = this.ghost && matchesGhost(this.ghost.kind) && ['all', 'ghost'].includes(this.reentryView.value);
+        byId('ghost-orbit').hidden = !show;
+    }
+
     requestOrbitFrame(now, selected, tracked) {
         const stamp = performance.now();
         if (!this.worker || !this.orbitVersion || this.framePending || stamp < this.nextFrame) return;
         const interval = this.state.orbit_count > 1000 ? 1500 : 1000;
         const pathId = selected ?? tracked;
         const key = pathId === null ? null : `${pathId}:${Math.floor(now/30000)}`;
-        const pass = key && checked('show-path') && checked('show-satellites') && this.passFrame?.key !== key ?
+        const pass = key && checked('show-path') && checked('show-satellites') &&
+            this.reentries.matchesView(pathId, now, this.reentryView.value) && this.passFrame?.key !== key ?
             {id: pathId, key} : null;
         this.nextFrame = stamp + interval;
         this.framePending = true;
@@ -363,7 +458,7 @@ export class SkyMap {
         }
     }
 
-    drawPass(rows, coverage) {
+    drawPass(rows, coverage, color = '#ffcb81') {
         let previous = null;
         const ctx = this.ctx;
         for (const row of rows) {
@@ -372,13 +467,31 @@ export class SkyMap {
                 ctx.beginPath();
                 ctx.moveTo(...this.project(previous.az, previous.el));
                 ctx.lineTo(...this.project(row.az, row.el));
-                ctx.strokeStyle = reachable ? '#ffcb81' : '#bc7584';
+                ctx.strokeStyle = reachable ? color : '#bc7584';
                 ctx.setLineDash(reachable ? [] : [3, 4]);
                 ctx.stroke();
             }
             previous = row;
         }
         ctx.setLineDash([]);
+    }
+
+    drawGhost() {
+        if (byId('ghost-orbit').hidden) return;
+        const rows = this.ghost?.rows;
+        if (!rows?.length) return;
+        const ctx = this.ctx;
+        ctx.beginPath();
+        ctx.moveTo(...this.project(rows[0].az, rows[0].el));
+        for (const row of rows.slice(1)) ctx.lineTo(...this.project(row.az, row.el));
+        ctx.strokeStyle = ghostColor;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+        const last = rows.at(-1);
+        this.ring(...this.project(last.az, last.el), 4, ghostColor);
     }
 
     drawSlew(pose, motion, alignment) {
@@ -404,19 +517,28 @@ export class SkyMap {
         this.ring(...this.project(az ?? 0, el), 7, '#75d9ff');
     }
 
-    drawSatellites(now, coverage) {
+    drawSatellites(now, coverage, view) {
         const visible = [];
         const show = checked('show-satellites'), labels = checked('show-satellite-labels');
         const tracked = this.connected ? this.state.target_id : null;
-        const selected = this.selection?.kind === 'satellite' ? this.selection.id : null;
+        const highlight = checked('show-reentries');
+        let selected = this.selection?.kind === 'satellite' ? this.selection.id : null;
+        if (selected !== null && !this.reentries.matchesView(selected, now, view)) {
+            this.choose(null);
+            selected = null;
+        }
+        const pathId = selected ?? tracked;
+        const pathColor = highlight && this.reentries.color(pathId, now);
         this.requestOrbitFrame(now, selected, tracked);
-        if (show && checked('show-path') && this.passFrame?.key.startsWith(`${selected ?? tracked}:`))
-            this.drawPass(this.passFrame.rows, coverage);
+        if (show && checked('show-path') && this.reentries.matchesView(pathId, now, view) &&
+            this.passFrame?.key.startsWith(`${pathId}:`))
+            this.drawPass(this.passFrame.rows, coverage, pathColor || undefined);
         const frame = this.frame;
         const radius = this.state.orbit_count > 1000 ? 1.35 : 2;
         const fraction = frame ? Math.max(0, Math.min(1, (now-frame.at)/frame.interval)) : 0;
         let pickedRow = null, nearest = null, highest = null, labelCount = 0;
         for (const entry of frame?.rows ?? []) {
+            if (!this.reentries.matchesView(entry.id, now, view)) continue;
             const row = {...interpolateDirection(entry.start, entry.end, fraction), id: entry.id, name: entry.name};
             const active = entry.id === tracked, picked = entry.id === selected;
             if (picked) pickedRow = row;
@@ -426,10 +548,11 @@ export class SkyMap {
             if (!highest || row.el > highest.el || (row.el === highest.el && row.range < highest.range)) highest = row;
             if (!show) continue;
             const [x, y] = this.project(row.az, row.el);
-            const color = active ? '#7df5ab' : inReach(row, coverage) ? '#ffd08a' : '#bc7584';
-            this.dot(x, y, active ? 4 : picked ? 3 : radius, color);
+            const reentryColor = highlight && this.reentries.color(entry.id, now);
+            const color = reentryColor || (active ? '#7df5ab' : inReach(row, coverage) ? '#ffd08a' : '#bc7584');
+            this.dot(x, y, active ? 4 : (picked || reentryColor) ? 3 : radius, color);
             this.hits.push({kind: 'satellite', id: entry.id, x, y});
-            if (active || picked) this.ring(x, y, 7, color);
+            if (active || picked || reentryColor) this.ring(x, y, 7, active ? '#7df5ab' : color);
             if (picked || (active && checked('show-tracked-label')) || (labels && labelCount++ < 35))
                 this.label(entry.name, x + 8, y - 5, color);
         }
@@ -448,7 +571,7 @@ export class SkyMap {
         if (value.textContent !== detail) value.textContent = detail;
     }
 
-    updateSelection(visible, pickedRow, aircraft, coverage) {
+    updateSelection(visible, pickedRow, aircraft, coverage, now) {
         const star = this.selection?.kind === 'star' ? this.starFrame?.rows.get(this.selection.id) : null;
         const options = pickedRow && pickedRow.el < 0 ? [...visible, pickedRow] : visible;
         const signature = options.map(entry => entry.id).join(',');
@@ -463,7 +586,8 @@ export class SkyMap {
         const range = row && checked('show-distance') && (pickedRow || aircraft) ? ` · ${km.format(row.range)} km` : '';
         const reach = row && (pickedRow || aircraft) ? ` · ${row.el < 0 ? 'Below horizon' :
             aircraft ? 'Aircraft' : inReach(row, coverage) ? 'In reach' : 'Outside reach'}` : '';
-        const message = row ? `${row.name || `HIP ${row.hip}`} · ${row.az.toFixed(1)}° Az · ${row.el.toFixed(1)}° El${range}${reach}` :
+        const reentry = pickedRow && this.reentries.detail(pickedRow.id, now);
+        const message = row ? `${row.name || `HIP ${row.hip}`} · ${row.az.toFixed(1)}° Az · ${row.el.toFixed(1)}° El${range}${reach}${reentry ? ` · ${reentry}` : ''}` :
             this.selection ? 'Position unavailable.' : 'Tap a dot to inspect it.';
         const info = byId('sky-selection');
         if (info.textContent !== message) info.textContent = message;
@@ -497,7 +621,9 @@ export class SkyMap {
         const pose = motion ? this.commandedPose() : null;
         if (motion) this.drawSlew(pose, motion, this.state.settings);
         this.drawStars(now);
-        const {visible, pickedRow} = this.drawSatellites(now, coverage);
+        const view = this.reentryView.value;
+        const {visible, pickedRow} = this.drawSatellites(now, coverage, view);
+        this.drawGhost();
         const guardRadius = this.state.settings.aircraft_guard ? this.state.settings.guard_radius : 0;
         const aircraft = checked('show-aircraft') ? this.aircraft.draw(this, now, {
             below: checked('show-below-aircraft'), labels: checked('show-aircraft-labels'),
@@ -511,12 +637,14 @@ export class SkyMap {
             ctx.strokeStyle = '#75d9ff';
             ctx.strokeRect(x - 5, y - 5, 10, 10);
         }
-        this.updateSelection(visible, pickedRow, aircraft.selected, coverage);
+        this.updateSelection(visible, pickedRow, aircraft.selected, coverage, now);
         const airStatus = byId('aircraft-status');
         if (airStatus.textContent !== (aircraft.notice || '')) airStatus.textContent = aircraft.notice || '';
         const summary = byId('sky-summary');
-        const text = this.orbitError ? 'Orbit data unavailable' : !this.frame ? 'Loading satellites…' :
-            `${visible.length} above horizon · ${this.connected && this.clock ? 'Live' : 'Phone preview'}`;
+        const tally = {forecast: 'with forecasts ', low: 'in very low orbits ', candidates: 're-entry candidates '};
+        const text = view === 'ghost' ? (byId('ghost-orbit').hidden ? 'Choose a reported decay in Satellite filters.' : 'Ghost orbit · historical view') :
+            this.orbitError ? 'Orbit data unavailable' : !this.frame ? 'Loading satellites…' :
+            `${visible.length} ${tally[view] || ''}above horizon · ${this.connected && this.clock ? 'Live' : 'Phone preview'}`;
         if (summary.textContent !== text) summary.textContent = text;
     }
 }

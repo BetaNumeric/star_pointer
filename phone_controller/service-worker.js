@@ -3,7 +3,7 @@ const assets = ['/', '/index.html', '/starter.css', '/controller.css', '/control
     '/manifest.json', '/icons/app-192.png', '/icons/app-512.png',
     '/sky.mjs', '/satellite.min.js', '/visualizer/model.mjs', '/visualizer/stars.mjs', '/sky-stars.json',
     '/orbits.mjs', '/orbit-worker.mjs', '/aircraft-layer.mjs', '/mount-path.mjs', '/manual-pad.mjs',
-    '/compass.mjs', '/compass.css', '/meteosat.mjs'];
+    '/compass.mjs', '/compass.css', '/meteosat.mjs', '/reentries.mjs'];
 
 self.addEventListener('install', event => {
     event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));

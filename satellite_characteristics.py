@@ -4,7 +4,8 @@ from pathlib import Path
 
 
 DATA = Path(__file__).with_name('data')
-MISSIONS = ('all', 'navigation', 'weather', 'communications', 'observation', 'surveillance', 'unknown')
+MISSIONS = ('all', 'navigation', 'weather', 'communications', 'observation', 'surveillance', 'unknown',
+            'observation-surveillance-unknown')
 OPERATIONAL_FILTERS = ('all', 'ended', 'decommissioned', 'zombie')
 
 # Confirmed by the operator. End of operations alone does not establish decommissioning.
@@ -29,10 +30,15 @@ class SatelliteCharacteristics:
 
     def matches(self, norad, mission, operational):
         characteristics = self.records.get(norad, {})
+        missions = characteristics.get('missions', ())
+        unknown = self.updated and not characteristics.get('known_purpose')
         if mission == 'unknown':
-            if not self.updated or characteristics.get('known_purpose'):
+            if not unknown:
                 return False
-        elif mission != 'all' and mission not in characteristics.get('missions', ()):
+        elif mission == 'observation-surveillance-unknown':
+            if not (unknown or 'observation' in missions or 'surveillance' in missions):
+                return False
+        elif mission != 'all' and mission not in missions:
             return False
         if operational == 'decommissioned':
             return norad in DECOMMISSIONED

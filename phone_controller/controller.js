@@ -5,6 +5,12 @@ import {meteosat} from './meteosat.mjs';
 
 const byId = id => document.getElementById(id);
 const fields = byId('settings').elements;
+const saveSettings = byId('settings').querySelector('[type=submit]');
+const phoneTime = document.querySelector('[data-action="use-phone-time"]');
+const feedbackButtons = {
+    settings: {element: saveSettings, pending: 'Saving…', done: 'Settings saved.'},
+    'use-phone-time': {element: phoneTime, pending: 'Updating time…', done: 'Clock updated from phone.'},
+};
 const aim = byId('aim');
 const catalogChoice = byId('orbit-group');
 const missionFilter = byId('mission-filter');
@@ -52,9 +58,10 @@ const canJog = () => current?.ready && current.manual && !current.laser_requeste
 const releaseManual = manualPad(joystick, command, canJog);
 byId('manual-controls').addEventListener('toggle', event => { if (!event.target.open) releaseManual(); });
 
-function showNotice(message = '') {
+function showNotice(message = '', success = false) {
     byId('notice').textContent = message;
     byId('notice').hidden = !message;
+    byId('notice').classList.toggle('success', success);
 }
 
 function showLocked() {
@@ -125,8 +132,7 @@ function render(state) {
         if (group === 'imported' || group === 'historical') option.hidden = !count && group !== state.orbit_group;
     }
     if (catalogChoice.value !== state.orbit_group) catalogChoice.value = state.orbit_group;
-    byId('settings').querySelector('[type=submit]').disabled = false;
-    document.querySelector('[data-action="use-phone-time"]').disabled = false;
+    for (const {element} of Object.values(feedbackButtons)) element.disabled = element.hasAttribute('aria-busy');
     const active = state.following || !!state.intent || state.centering || state.jogging || state.laser_test;
     catalogChoice.disabled = active || state.orbit_pending;
     missionFilter.disabled = operationalFilter.disabled = active;
@@ -165,11 +171,13 @@ function render(state) {
         }
     }
     const heading = headingFromHash(location.hash);
-    if (heading !== null) {
+    const coordinates = coordinatesFromHash(location.hash);
+    if (heading !== null || coordinates) {
         history.replaceState(history.state, '', location.pathname + location.search);
         fields.heading.closest('details').open = true;
-        useCompassHeading(heading);
-        fields.heading.scrollIntoView({block: 'center'});
+        if (coordinates) usePhoneCoordinates(coordinates);
+        else useCompassHeading(heading);
+        (coordinates ? fields.latitude : fields.heading).scrollIntoView({block: 'center'});
     }
     sky.update(state);
     updateStartButton();
@@ -234,19 +242,34 @@ async function command(action, data = {}) {
     if (!current || (saving && action !== 'stop' && action !== 'laser-off')) return;
     const version = ++revision;
     saving++;
+    const feedback = feedbackButtons[action];
+    const label = feedback?.element.textContent;
+    if (feedback) {
+        feedback.element.textContent = feedback.pending;
+        feedback.element.disabled = true;
+        feedback.element.setAttribute('aria-busy', 'true');
+    }
     if (action !== 'jog' && action !== 'jog-stop') showNotice();
     try {
         const state = await request('api/command', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, data }),
         });
         if (action === 'settings') edited = false;
-        if (version === revision) render(state);
+        if (version === revision) {
+            render(state);
+            if (feedback) showNotice(feedback.done, true);
+        }
         return true;
     } catch (error) {
         if (version === revision) showNotice(error.message);
         return false;
     } finally {
         saving--;
+        if (feedback) {
+            feedback.element.textContent = label;
+            feedback.element.removeAttribute('aria-busy');
+            feedback.element.disabled = !current;
+        }
     }
 }
 
@@ -339,6 +362,21 @@ byId('settings').addEventListener('submit', event => {
 });
 
 const phoneLocation = byId('phone-location');
+function coordinatesFromHash(hash) {
+    const params = new URLSearchParams(hash.slice(1));
+    const values = ['latitude', 'longitude'].map(key => params.get(key));
+    if (!values.every(value => value && /^-?\d{1,3}(\.\d{1,6})?$/.test(value))) return null;
+    const [latitude, longitude] = values.map(Number);
+    return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? {latitude, longitude} : null;
+}
+
+function usePhoneCoordinates({latitude, longitude}) {
+    fields.latitude.value = latitude.toFixed(6);
+    fields.longitude.value = longitude.toFixed(6);
+    edited = true;
+    showNotice('Location filled in. Tap Save settings to use it.');
+}
+
 if (window.isSecureContext && navigator.geolocation) {
     phoneLocation.hidden = false;
     phoneLocation.addEventListener('click', () => {
@@ -347,15 +385,21 @@ if (window.isSecureContext && navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(({coords}) => {
             phoneLocation.disabled = false;
             if (version !== revision) return;
-            fields.latitude.value = coords.latitude.toFixed(6);
-            fields.longitude.value = coords.longitude.toFixed(6);
-            edited = true;
-            showNotice('Location filled in. Save settings to use it.');
+            usePhoneCoordinates(coords);
         }, error => {
             phoneLocation.disabled = false;
             if (version === revision) showNotice(error.message || 'Phone location unavailable.');
         }, {timeout: 10000, maximumAge: 30000});
     });
+} else if (!window.isSecureContext) {
+    const url = new URL('https://betanumeric.github.io/star_pointer/compass/');
+    const controller = localController(location.origin);
+    url.hash = new URLSearchParams({mode: 'location', ...(controller && {controller: controller.href})});
+    const link = document.createElement('a');
+    link.href = url.href;
+    link.referrerPolicy = 'no-referrer';
+    phoneLocation.hidden = false;
+    phoneLocation.addEventListener('click', () => link.click());
 }
 
 function useCompassHeading(heading) {

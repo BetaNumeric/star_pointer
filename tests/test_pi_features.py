@@ -83,6 +83,21 @@ class PiFeatureTests(unittest.TestCase):
         self.assertFalse(metadata.matches(7530, 'unknown', 'all'))
         self.assertTrue(metadata.matches(123456789, 'unknown', 'all'))
 
+    def test_combined_mission_filter_matches_each_category_and_respects_status(self):
+        metadata = self.pointer.characteristics
+        metadata.updated = '2026-12-17'
+        metadata.records = {
+            1: {'known_purpose': True, 'missions': ['observation'], 'ended': True},
+            2: {'known_purpose': True, 'missions': ['surveillance']},
+            3: {'known_purpose': False, 'missions': []},
+            4: {'known_purpose': True, 'missions': ['weather']},
+        }
+        mission = 'observation-surveillance-unknown'
+        self.pointer.command('orbit-filters', {'mission_filter': mission})
+        self.assertEqual(self.pointer.settings['mission_filter'], mission)
+        self.assertEqual([norad for norad in range(1, 6) if metadata.matches(norad, mission, 'all')], [1, 2, 3, 5])
+        self.assertEqual([norad for norad in range(1, 6) if metadata.matches(norad, mission, 'ended')], [1])
+
     def test_only_first_service_start_in_a_boot_can_follow_automatically(self):
         marker = self.pointer.settings_file.with_suffix('.started')
         self.addCleanup(marker.unlink, missing_ok=True)
